@@ -78,6 +78,12 @@ data class TransactionEntity(
     val notes: String = "",
     val isVoiceEntry: Boolean = false,
     val rawTranscript: String = "",
+    /** ISO-4217 currency code used for the original transaction amount. */
+    val currencyCode: String = "YER",
+    /** Units of base currency per one unit of transaction currency at entry time. */
+    val exchangeRateToBase: Double = 1.0,
+    /** Converted amount captured at entry time; historical values never float with new rates. */
+    val amountInBaseCurrency: Double = amount,
     val timestamp: Long = System.currentTimeMillis(),
 ) {
     val transactionType: TransactionType get() = TransactionType.fromCode(type)
@@ -125,3 +131,13 @@ data class DashboardStats(
 ) {
     val netBalance: Double get() = totalCredit - totalDebit
 }
+
+
+@Entity(tableName = "currency_rates", primaryKeys = ["fromCurrency", "toCurrency"])
+data class CurrencyRateEntity(
+    val fromCurrency: String,
+    val toCurrency: String,
+    /** Number of target-currency units equal to one source-currency unit. */
+    val rate: Double,
+    val updatedAt: Long = System.currentTimeMillis(),
+)

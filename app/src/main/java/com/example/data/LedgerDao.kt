@@ -69,4 +69,16 @@ interface LedgerDao {
 
     @Delete
     suspend fun deleteExportHistory(entry: ExportHistoryEntity)
+
+    @Query("SELECT * FROM currency_rates ORDER BY fromCurrency, toCurrency")
+    fun observeCurrencyRates(): Flow<List<CurrencyRateEntity>>
+
+    @Query("SELECT * FROM currency_rates WHERE fromCurrency = :from AND toCurrency = :to LIMIT 1")
+    suspend fun getCurrencyRate(from: String, to: String): CurrencyRateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCurrencyRate(rate: CurrencyRateEntity)
+
+    @Query("DELETE FROM currency_rates WHERE fromCurrency = :from AND toCurrency = :to")
+    suspend fun deleteCurrencyRate(from: String, to: String)
 }

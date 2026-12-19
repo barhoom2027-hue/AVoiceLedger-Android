@@ -149,6 +149,8 @@ class LedgerRepository(private val dao: LedgerDao) {
         isVoiceEntry: Boolean,
         rawTranscript: String,
         timestamp: Long,
+        currencyCode: String = "YER",
+        exchangeRateToBase: Double = 1.0,
     ): Long {
         val now = System.currentTimeMillis()
         val trimmedName = customerName.trim()
@@ -191,6 +193,9 @@ class LedgerRepository(private val dao: LedgerDao) {
             notes = notes.trim(),
             isVoiceEntry = isVoiceEntry,
             rawTranscript = rawTranscript.trim(),
+            currencyCode = currencyCode.uppercase().trim().ifEmpty { "YER" },
+            exchangeRateToBase = exchangeRateToBase.takeIf { it > 0.0 && it.isFinite() } ?: 1.0,
+            amountInBaseCurrency = amount * (exchangeRateToBase.takeIf { it > 0.0 && it.isFinite() } ?: 1.0),
             timestamp = timestamp,
         )
 
