@@ -1,0 +1,6 @@
+{
+  "name": "دفتر الصوت",
+  "description": "دفتر حسابات محلي بالإدخال الصوتي مع تأكيد وتعديل القيم وتصدير Word وExcel وPDF بدون تسجيل دخول",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

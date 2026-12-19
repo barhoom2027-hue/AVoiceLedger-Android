@@ -1,0 +1,545 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AppDatabase
+import com.example.data.CustomerEntity
+import com.example.data.CustomerSummary
+import com.example.data.DashboardStats
+import com.example.data.ExportFormat
+import com.example.data.ExportHistoryEntity
+import com.example.data.LedgerRepository
+import com.example.data.PaymentMethod
+import com.example.data.PreferencesStore
+import com.example.data.TransactionEntity
+import com.example.data.TransactionType
+import com.example.export.ExportManager
+import com.example.export.ExportReportBuilder
+import com.example.voice.ArabicSpeechController
+import com.example.voice.ArabicVoiceParser
+import com.example.voice.SpeechUiState
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class CustomerFilter(val label: String) {
+    ALL("الكل"),
+    DEBIT_ONLY("عليه رصيد"),
+    CREDIT_ONLY("له رصيد"),
+    SETTLED("متوازن"),
+}
+
+enum class TransactionFilter(val label: String) {
+    ALL("الكل"),
+    DEBIT("عليه"),
+    CREDIT("له"),
+    CASH("نقداً"),
+    DEFERRED("آجل"),
+}
+
+data class RecordEditorDraft(
+    val editingTransactionId: Long? = null,
+    val customerIdHint: Long? = null,
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val subject: String = "",
+    val amountText: String = "",
+    val type: TransactionType = TransactionType.DEBIT,
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
+    val notes: String = "",
+    val isVoiceEntry: Boolean = false,
+    val rawTranscript: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+    val lockCustomer: Boolean = false,
+    val showConfidenceHint: Boolean = false,
+)
+
+data class ExportResultReady(
+    val file: File,
+    val format: ExportFormat,
+    val scopeLabel: String,
+    val saveToDeviceAfter: Boolean = false,
+)
+
+sealed interface UiEvent {
+    data class ShowMessage(val text: String) : UiEvent
+    data class ShowUndoDelete(val transaction: TransactionEntity) : UiEvent
+    data class TriggerShareFile(val file: File, val format: ExportFormat, val subject: String) : UiEvent
+    data class TriggerSaveFile(val file: File, val format: ExportFormat) : UiEvent
+    data class TriggerShareText(val text: String, val subject: String) : UiEvent
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class LedgerViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = AppDatabase.getInstance(application)
+    private val repository = LedgerRepository(db.ledgerDao())
+    val preferences = PreferencesStore(application)
+    val speechController = ArabicSpeechController(application)
+
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
+    val events = _events.asSharedFlow()
+
+    val currency: StateFlow<String> = preferences.currency
+    val businessName: StateFlow<String> = preferences.businessName
+    val speechLocale: StateFlow<String> = preferences.speechLocale
+    val speechState: StateFlow<SpeechUiState> = speechController.state
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _customerFilter = MutableStateFlow(CustomerFilter.ALL)
+    val customerFilter: StateFlow<CustomerFilter> = _customerFilter.asStateFlow()
+
+    private val _transactionFilter = MutableStateFlow(TransactionFilter.ALL)
+    val transactionFilter: StateFlow<TransactionFilter> = _transactionFilter.asStateFlow()
+
+    private val _selectedCustomerId = MutableStateFlow<Long?>(null)
+    val selectedCustomerId: StateFlow<Long?> = _selectedCustomerId.asStateFlow()
+
+    // Sheet & Dialog states
+    private val _showVoiceSheet = MutableStateFlow(false)
+    val showVoiceSheet: StateFlow<Boolean> = _showVoiceSheet.asStateFlow()
+    private val _voiceTargetCustomer = MutableStateFlow<CustomerEntity?>(null)
+    val voiceTargetCustomer: StateFlow<CustomerEntity?> = _voiceTargetCustomer.asStateFlow()
+
+    private val _activeDraft = MutableStateFlow<RecordEditorDraft?>(null)
+    val activeDraft: StateFlow<RecordEditorDraft?> = _activeDraft.asStateFlow()
+
+    private val _exportScopeCustomerId = MutableStateFlow<Long?>(null)
+    val exportScopeCustomerId: StateFlow<Long?> = _exportScopeCustomerId.asStateFlow()
+    private val _showExportSheet = MutableStateFlow(false)
+    val showExportSheet: StateFlow<Boolean> = _showExportSheet.asStateFlow()
+    private val _isExporting = MutableStateFlow(false)
+    val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
+    private val _lastExported = MutableStateFlow<ExportResultReady?>(null)
+    val lastExported: StateFlow<ExportResultReady?> = _lastExported.asStateFlow()
+
+    private val _showSettingsSheet = MutableStateFlow(false)
+    val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
+
+    private val _editingCustomerDialog = MutableStateFlow<CustomerEntity?>(null)
+    val editingCustomerDialog: StateFlow<CustomerEntity?> = _editingCustomerDialog.asStateFlow()
+    private val _showNewCustomerDialog = MutableStateFlow(false)
+    val showNewCustomerDialog: StateFlow<Boolean> = _showNewCustomerDialog.asStateFlow()
+
+    val allCustomers: StateFlow<List<CustomerEntity>> = repository.allCustomers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dashboardStats: StateFlow<DashboardStats> = repository.dashboardStats
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
+
+    val exportHistory: StateFlow<List<ExportHistoryEntity>> = repository.exportHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredCustomerSummaries: StateFlow<List<CustomerSummary>> = combine(
+        repository.customerSummaries,
+        _searchQuery,
+        _customerFilter,
+    ) { summaries, query, filter ->
+        val q = query.trim().lowercase()
+        summaries.filter { item ->
+            val matchesQuery = q.isEmpty() ||
+                item.customer.name.lowercase().contains(q) ||
+                item.customer.phone.lowercase().contains(q) ||
+                (item.lastTransaction?.subject?.lowercase()?.contains(q) == true)
+            val matchesFilter = when (filter) {
+                CustomerFilter.ALL -> true
+                CustomerFilter.DEBIT_ONLY -> item.netBalance < -0.005
+                CustomerFilter.CREDIT_ONLY -> item.netBalance > 0.005
+                CustomerFilter.SETTLED -> kotlin.math.abs(item.netBalance) <= 0.005
+            }
+            matchesQuery && matchesFilter
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedCustomer: StateFlow<CustomerEntity?> = _selectedCustomerId
+        .flatMapLatest { id ->
+            if (id == null) flowOf(null) else repository.observeCustomer(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val selectedCustomerTransactions: StateFlow<List<TransactionEntity>> = _selectedCustomerId
+        .flatMapLatest { id ->
+            if (id == null) flowOf(emptyList()) else repository.observeTransactionsForCustomer(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredCustomerTransactions: StateFlow<List<TransactionEntity>> = combine(
+        selectedCustomerTransactions,
+        _transactionFilter,
+    ) { txs, filter ->
+        when (filter) {
+            TransactionFilter.ALL -> txs
+            TransactionFilter.DEBIT -> txs.filter { it.transactionType == TransactionType.DEBIT }
+            TransactionFilter.CREDIT -> txs.filter { it.transactionType == TransactionType.CREDIT }
+            TransactionFilter.CASH -> txs.filter { it.payment == PaymentMethod.CASH }
+            TransactionFilter.DEFERRED -> txs.filter { it.payment == PaymentMethod.DEFERRED }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun updateSearchQuery(value: String) {
+        _searchQuery.value = value
+    }
+
+    fun updateCustomerFilter(filter: CustomerFilter) {
+        _customerFilter.value = filter
+    }
+
+    fun updateTransactionFilter(filter: TransactionFilter) {
+        _transactionFilter.value = filter
+    }
+
+    fun openCustomer(customerId: Long) {
+        _transactionFilter.value = TransactionFilter.ALL
+        _selectedCustomerId.value = customerId
+    }
+
+    fun closeCustomer() {
+        _selectedCustomerId.value = null
+    }
+
+    // ---- Voice Capture Flow ----
+    fun openVoiceCapture(targetCustomer: CustomerEntity? = null) {
+        _voiceTargetCustomer.value = targetCustomer
+        speechController.reset()
+        _showVoiceSheet.value = true
+    }
+
+    fun dismissVoiceCapture() {
+        speechController.stop()
+        speechController.reset()
+        _showVoiceSheet.value = false
+    }
+
+    fun startSpeechListening() {
+        speechController.startListening(speechLocale.value)
+    }
+
+    fun stopSpeechListening() {
+        speechController.stop()
+    }
+
+    fun processTranscriptForApproval(rawText: String) {
+        val clean = rawText.trim()
+        if (clean.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowMessage("يرجى نطق أو كتابة العملية أولاً"))
+            return
+        }
+        val fixed = _voiceTargetCustomer.value
+        val parsed = ArabicVoiceParser.parse(
+            transcript = clean,
+            existingCustomers = allCustomers.value,
+            fixedCustomer = fixed,
+        )
+        speechController.reset()
+        _showVoiceSheet.value = false
+
+        _activeDraft.value = RecordEditorDraft(
+            editingTransactionId = null,
+            customerIdHint = parsed.matchedCustomerId,
+            customerName = parsed.customerName,
+            subject = parsed.subject,
+            amountText = parsed.amountText,
+            type = parsed.type,
+            paymentMethod = parsed.paymentMethod,
+            isVoiceEntry = true,
+            rawTranscript = clean,
+            timestamp = System.currentTimeMillis(),
+            lockCustomer = fixed != null,
+            showConfidenceHint = true,
+        )
+    }
+
+    // ---- Manual Add & Edit Flow ----
+    fun openManualEntry(targetCustomer: CustomerEntity? = null) {
+        _activeDraft.value = RecordEditorDraft(
+            editingTransactionId = null,
+            customerIdHint = targetCustomer?.id,
+            customerName = targetCustomer?.name.orEmpty(),
+            customerPhone = targetCustomer?.phone.orEmpty(),
+            subject = "",
+            amountText = "",
+            type = TransactionType.DEBIT,
+            paymentMethod = PaymentMethod.CASH,
+            isVoiceEntry = false,
+            rawTranscript = "",
+            timestamp = System.currentTimeMillis(),
+            lockCustomer = targetCustomer != null,
+        )
+    }
+
+    fun openEditTransaction(tx: TransactionEntity, customer: CustomerEntity) {
+        _activeDraft.value = RecordEditorDraft(
+            editingTransactionId = tx.id,
+            customerIdHint = customer.id,
+            customerName = customer.name,
+            customerPhone = customer.phone,
+            subject = tx.subject,
+            amountText = ArabicVoiceParser.formatCleanNumber(tx.amount),
+            type = tx.transactionType,
+            paymentMethod = tx.payment,
+            notes = tx.notes,
+            isVoiceEntry = tx.isVoiceEntry,
+            rawTranscript = tx.rawTranscript,
+            timestamp = tx.timestamp,
+            lockCustomer = false,
+        )
+    }
+
+    fun dismissDraft() {
+        _activeDraft.value = null
+    }
+
+    fun reRecordFromDraft() {
+        val current = _activeDraft.value ?: return
+        val target = if (current.customerIdHint != null) {
+            allCustomers.value.firstOrNull { it.id == current.customerIdHint }
+        } else null
+        _activeDraft.value = null
+        openVoiceCapture(target)
+    }
+
+    fun approveAndSaveDraft(draft: RecordEditorDraft) {
+        val name = draft.customerName.trim()
+        if (name.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowMessage("يرجى إدخال اسم العميل"))
+            return
+        }
+        val normalizedAmount = ArabicVoiceParser.normalizeDigits(draft.amountText)
+            .replace(",", "")
+            .replace(" ", "")
+            .toDoubleOrNull()
+        if (normalizedAmount == null || normalizedAmount <= 0.0) {
+            _events.tryEmit(UiEvent.ShowMessage("يرجى إدخال مبلغ صحيح أكبر من صفر"))
+            return
+        }
+
+        viewModelScope.launch {
+            val customerId = repository.saveApprovedTransaction(
+                editingTransactionId = draft.editingTransactionId,
+                customerIdHint = draft.customerIdHint,
+                customerName = name,
+                customerPhone = draft.customerPhone,
+                subject = draft.subject,
+                amount = normalizedAmount,
+                type = draft.type,
+                paymentMethod = draft.paymentMethod,
+                notes = draft.notes,
+                isVoiceEntry = draft.isVoiceEntry,
+                rawTranscript = draft.rawTranscript,
+                timestamp = draft.timestamp,
+            )
+            _activeDraft.value = null
+            val actionMsg = if (draft.editingTransactionId != null) {
+                "تم تحديث السجل بنجاح"
+            } else {
+                "تمت الموافقة وحفظ العملية محلياً لـ «$name»"
+            }
+            _events.tryEmit(UiEvent.ShowMessage(actionMsg))
+            if (_selectedCustomerId.value != null && _selectedCustomerId.value != customerId && draft.editingTransactionId == null) {
+                // Stay on current unless user wanted otherwise
+            }
+        }
+    }
+
+    fun deleteTransaction(tx: TransactionEntity) {
+        viewModelScope.launch {
+            repository.deleteTransaction(tx)
+            _events.tryEmit(UiEvent.ShowUndoDelete(tx))
+        }
+    }
+
+    fun undoDelete(tx: TransactionEntity) {
+        viewModelScope.launch {
+            repository.restoreTransaction(tx)
+            _events.tryEmit(UiEvent.ShowMessage("تم استعادة العملية"))
+        }
+    }
+
+    // ---- Customer CRUD ----
+    fun openNewCustomerDialog() {
+        _showNewCustomerDialog.value = true
+    }
+
+    fun dismissNewCustomerDialog() {
+        _showNewCustomerDialog.value = false
+    }
+
+    fun createCustomer(name: String, phone: String, notes: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowMessage("يرجى إدخال اسم العميل"))
+            return
+        }
+        viewModelScope.launch {
+            val id = repository.createCustomer(clean, phone, notes)
+            _showNewCustomerDialog.value = false
+            _selectedCustomerId.value = id
+            _events.tryEmit(UiEvent.ShowMessage("تم إنشاء سجل العميل «$clean»"))
+        }
+    }
+
+    fun openEditCustomerDialog(customer: CustomerEntity) {
+        _editingCustomerDialog.value = customer
+    }
+
+    fun dismissEditCustomerDialog() {
+        _editingCustomerDialog.value = null
+    }
+
+    fun updateCustomer(customer: CustomerEntity, name: String, phone: String, notes: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            _events.tryEmit(UiEvent.ShowMessage("لا يمكن ترك اسم العميل فارغاً"))
+            return
+        }
+        viewModelScope.launch {
+            repository.updateCustomer(customer.copy(name = clean, phone = phone.trim(), notes = notes.trim()))
+            _editingCustomerDialog.value = null
+            _events.tryEmit(UiEvent.ShowMessage("تم تحديث بيانات العميل"))
+        }
+    }
+
+    fun deleteCustomer(customer: CustomerEntity) {
+        viewModelScope.launch {
+            repository.deleteCustomer(customer)
+            if (_selectedCustomerId.value == customer.id) {
+                _selectedCustomerId.value = null
+            }
+            _events.tryEmit(UiEvent.ShowMessage("تم حذف سجل «${customer.name}»"))
+        }
+    }
+
+    // ---- Export & Share ----
+    fun openExportSheet(customerId: Long? = null) {
+        _exportScopeCustomerId.value = customerId
+        _lastExported.value = null
+        _showExportSheet.value = true
+    }
+
+    fun dismissExportSheet() {
+        _showExportSheet.value = false
+    }
+
+    fun exportReport(format: ExportFormat, saveToDevice: Boolean, shareImmediately: Boolean) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            _isExporting.value = true
+            try {
+                val scopeId = _exportScopeCustomerId.value
+                val report = if (scopeId != null) {
+                    val customer = repository.getCustomerOnce(scopeId)
+                        ?: run {
+                            _events.tryEmit(UiEvent.ShowMessage("لم يتم العثور على العميل"))
+                            return@launch
+                        }
+                    val txs = repository.getTransactionsForCustomerOnce(scopeId)
+                    ExportReportBuilder.buildForCustomer(businessName.value, currency.value, customer, txs)
+                } else {
+                    val customers = repository.getAllCustomersOnce()
+                    val txs = repository.getAllTransactionsOnce()
+                    ExportReportBuilder.buildForAll(businessName.value, currency.value, customers, txs)
+                }
+
+                val hint = if (scopeId != null) "كشف_${report.scopeLabel}" else "تقرير_دفتر_الصوت"
+                val file = ExportManager.generateFile(getApplication(), report, format, hint)
+                repository.recordExport(file, format, report.scopeLabel)
+
+                _lastExported.value = ExportResultReady(
+                    file = file,
+                    format = format,
+                    scopeLabel = report.scopeLabel,
+                    saveToDeviceAfter = saveToDevice,
+                )
+
+                when {
+                    saveToDevice -> _events.tryEmit(UiEvent.TriggerSaveFile(file, format))
+                    shareImmediately -> _events.tryEmit(
+                        UiEvent.TriggerShareFile(file, format, "${report.title} - ${report.scopeLabel}")
+                    )
+                    else -> _events.tryEmit(UiEvent.ShowMessage("تم إنشاء ${format.arabicName} بنجاح"))
+                }
+            } catch (e: Exception) {
+                _events.tryEmit(UiEvent.ShowMessage("تعذر إنشاء الملف: ${e.localizedMessage ?: "خطأ"}"))
+            } finally {
+                _isExporting.value = false
+            }
+        }
+    }
+
+    fun shareTextReport(customerId: Long? = null) {
+        viewModelScope.launch {
+            val report = if (customerId != null) {
+                val customer = repository.getCustomerOnce(customerId) ?: return@launch
+                val txs = repository.getTransactionsForCustomerOnce(customerId)
+                ExportReportBuilder.buildForCustomer(businessName.value, currency.value, customer, txs)
+            } else {
+                val customers = repository.getAllCustomersOnce()
+                val txs = repository.getAllTransactionsOnce()
+                ExportReportBuilder.buildForAll(businessName.value, currency.value, customers, txs)
+            }
+            val text = ExportReportBuilder.buildTextStatement(report)
+            _events.tryEmit(UiEvent.TriggerShareText(text, "${report.title} - ${report.scopeLabel}"))
+        }
+    }
+
+    fun handleSaveToUriResult(sourceFile: File, destinationUri: Uri?) {
+        if (destinationUri == null) return
+        viewModelScope.launch {
+            val ok = ExportManager.copyFileToUri(getApplication(), sourceFile, destinationUri)
+            if (ok) {
+                _events.tryEmit(UiEvent.ShowMessage("تم حفظ الملف في الهاتف بنجاح"))
+            } else {
+                _events.tryEmit(UiEvent.ShowMessage("تعذر حفظ الملف في الموقع المحدد"))
+            }
+        }
+    }
+
+    fun shareHistoryEntry(entry: ExportHistoryEntity) {
+        val file = File(entry.filePath)
+        if (!file.exists()) {
+            _events.tryEmit(UiEvent.ShowMessage("الملف غير موجود، أعد التصدير"))
+            return
+        }
+        _events.tryEmit(UiEvent.TriggerShareFile(file, entry.exportFormat, entry.scopeLabel))
+    }
+
+    fun deleteHistoryEntry(entry: ExportHistoryEntity) {
+        viewModelScope.launch {
+            repository.deleteExportEntry(entry)
+        }
+    }
+
+    // ---- Settings ----
+    fun openSettings() {
+        _showSettingsSheet.value = true
+    }
+
+    fun dismissSettings() {
+        _showSettingsSheet.value = false
+    }
+
+    fun saveSettings(currency: String, businessName: String, speechLocale: String) {
+        preferences.setCurrency(currency)
+        preferences.setBusinessName(businessName)
+        preferences.setSpeechLocale(speechLocale)
+        _showSettingsSheet.value = false
+        _events.tryEmit(UiEvent.ShowMessage("تم حفظ الإعدادات"))
+    }
+
+    override fun onCleared() {
+        speechController.stop()
+        super.onCleared()
+    }
+}

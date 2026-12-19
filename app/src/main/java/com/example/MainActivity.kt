@@ -1,0 +1,333 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.ExportFormat
+import com.example.export.ExportManager
+import com.example.ui.LedgerViewModel
+import com.example.ui.UiEvent
+import com.example.ui.components.CustomerEditorDialog
+import com.example.ui.components.ExportSheet
+import com.example.ui.components.RecordApprovalSheet
+import com.example.ui.components.SettingsSheet
+import com.example.ui.components.VoiceCaptureSheet
+import com.example.ui.screens.CustomerDetailScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.theme.VoiceLedgerTheme
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: LedgerViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            VoiceLedgerTheme {
+                VoiceLedgerApp(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val businessName by viewModel.businessName.collectAsStateWithLifecycle()
+    val currency by viewModel.currency.collectAsStateWithLifecycle()
+    val speechLocale by viewModel.speechLocale.collectAsStateWithLifecycle()
+    val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+    val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
+    val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
+    val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val customerFilter by viewModel.customerFilter.collectAsStateWithLifecycle()
+    val transactionFilter by viewModel.transactionFilter.collectAsStateWithLifecycle()
+    val selectedCustomerId by viewModel.selectedCustomerId.collectAsStateWithLifecycle()
+    val selectedCustomer by viewModel.selectedCustomer.collectAsStateWithLifecycle()
+    val selectedCustomerTxs by viewModel.selectedCustomerTransactions.collectAsStateWithLifecycle()
+    val filteredCustomerTxs by viewModel.filteredCustomerTransactions.collectAsStateWithLifecycle()
+
+    val showVoiceSheet by viewModel.showVoiceSheet.collectAsStateWithLifecycle()
+    val voiceTargetCustomer by viewModel.voiceTargetCustomer.collectAsStateWithLifecycle()
+    val activeDraft by viewModel.activeDraft.collectAsStateWithLifecycle()
+
+    val showExportSheet by viewModel.showExportSheet.collectAsStateWithLifecycle()
+    val exportScopeCustomerId by viewModel.exportScopeCustomerId.collectAsStateWithLifecycle()
+    val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val exportHistory by viewModel.exportHistory.collectAsStateWithLifecycle()
+
+    val showSettingsSheet by viewModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val showNewCustomerDialog by viewModel.showNewCustomerDialog.collectAsStateWithLifecycle()
+    val editingCustomer by viewModel.editingCustomerDialog.collectAsStateWithLifecycle()
+
+    // SAF Save-to-device launchers (PDF, Excel, Word)
+    var pendingSaveFile by remember { mutableStateOf<File?>(null) }
+
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType),
+    ) { uri ->
+        pendingSaveFile?.let { viewModel.handleSaveToUriResult(it, uri) }
+        pendingSaveFile = null
+    }
+    val createExcelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.EXCEL.mimeType),
+    ) { uri ->
+        pendingSaveFile?.let { viewModel.handleSaveToUriResult(it, uri) }
+        pendingSaveFile = null
+    }
+    val createWordLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.WORD.mimeType),
+    ) { uri ->
+        pendingSaveFile?.let { viewModel.handleSaveToUriResult(it, uri) }
+        pendingSaveFile = null
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is UiEvent.ShowMessage -> {
+                    snackbarHostState.showSnackbar(event.text, duration = SnackbarDuration.Short)
+                }
+                is UiEvent.ShowUndoDelete -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "تم حذف «${event.transaction.subject}»",
+                        actionLabel = "تراجع",
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoDelete(event.transaction)
+                    }
+                }
+                is UiEvent.TriggerShareFile -> {
+                    ExportManager.shareFile(context, event.file, event.format, event.subject)
+                }
+                is UiEvent.TriggerShareText -> {
+                    ExportManager.shareText(context, event.text, event.subject)
+                }
+                is UiEvent.TriggerSaveFile -> {
+                    pendingSaveFile = event.file
+                    when (event.format) {
+                        ExportFormat.PDF -> createPdfLauncher.launch(event.file.name)
+                        ExportFormat.EXCEL -> createExcelLauncher.launch(event.file.name)
+                        ExportFormat.WORD -> createWordLauncher.launch(event.file.name)
+                    }
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { _ ->
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isExpanded = maxWidth >= 840.dp
+            if (isExpanded) {
+                // Canonical List-Detail Layout for Tablets / Foldables
+                Row(modifier = Modifier.fillMaxSize()) {
+                    HomeScreen(
+                        businessName = businessName,
+                        currency = currency,
+                        stats = stats,
+                        customers = customers,
+                        selectedCustomerId = selectedCustomerId,
+                        searchQuery = searchQuery,
+                        activeFilter = customerFilter,
+                        onSearchChange = viewModel::updateSearchQuery,
+                        onFilterChange = viewModel::updateCustomerFilter,
+                        onOpenCustomer = viewModel::openCustomer,
+                        onOpenVoiceEntry = { viewModel.openVoiceCapture(null) },
+                        onOpenManualEntry = { viewModel.openManualEntry(null) },
+                        onOpenNewCustomer = viewModel::openNewCustomerDialog,
+                        onOpenExportAll = { viewModel.openExportSheet(null) },
+                        onOpenSettings = viewModel::openSettings,
+                        modifier = Modifier
+                            .weight(0.45f)
+                            .fillMaxHeight(),
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    Box(
+                        modifier = Modifier
+                            .weight(0.55f)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.background),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val activeCust = selectedCustomer
+                        if (activeCust != null) {
+                            CustomerDetailScreen(
+                                customer = activeCust,
+                                allTransactions = selectedCustomerTxs,
+                                filteredTransactions = filteredCustomerTxs,
+                                activeFilter = transactionFilter,
+                                currency = currency,
+                                showBackButton = false,
+                                onBack = viewModel::closeCustomer,
+                                onFilterChange = viewModel::updateTransactionFilter,
+                                onVoiceEntry = { viewModel.openVoiceCapture(activeCust) },
+                                onManualEntry = { viewModel.openManualEntry(activeCust) },
+                                onEditCustomer = { viewModel.openEditCustomerDialog(activeCust) },
+                                onDeleteCustomer = { viewModel.deleteCustomer(activeCust) },
+                                onExportCustomer = { viewModel.openExportSheet(activeCust.id) },
+                                onShareCustomerText = { viewModel.shareTextReport(activeCust.id) },
+                                onEditTransaction = { tx -> viewModel.openEditTransaction(tx, activeCust) },
+                                onDeleteTransaction = viewModel::deleteTransaction,
+                            )
+                        } else {
+                            Text(
+                                text = "اختر عميلاً لعرض سجله التفصيلي",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Handheld Compact Layout
+                val activeCust = selectedCustomer
+                if (activeCust != null) {
+                    CustomerDetailScreen(
+                        customer = activeCust,
+                        allTransactions = selectedCustomerTxs,
+                        filteredTransactions = filteredCustomerTxs,
+                        activeFilter = transactionFilter,
+                        currency = currency,
+                        showBackButton = true,
+                        onBack = viewModel::closeCustomer,
+                        onFilterChange = viewModel::updateTransactionFilter,
+                        onVoiceEntry = { viewModel.openVoiceCapture(activeCust) },
+                        onManualEntry = { viewModel.openManualEntry(activeCust) },
+                        onEditCustomer = { viewModel.openEditCustomerDialog(activeCust) },
+                        onDeleteCustomer = { viewModel.deleteCustomer(activeCust) },
+                        onExportCustomer = { viewModel.openExportSheet(activeCust.id) },
+                        onShareCustomerText = { viewModel.shareTextReport(activeCust.id) },
+                        onEditTransaction = { tx -> viewModel.openEditTransaction(tx, activeCust) },
+                        onDeleteTransaction = viewModel::deleteTransaction,
+                    )
+                } else {
+                    HomeScreen(
+                        businessName = businessName,
+                        currency = currency,
+                        stats = stats,
+                        customers = customers,
+                        selectedCustomerId = selectedCustomerId,
+                        searchQuery = searchQuery,
+                        activeFilter = customerFilter,
+                        onSearchChange = viewModel::updateSearchQuery,
+                        onFilterChange = viewModel::updateCustomerFilter,
+                        onOpenCustomer = viewModel::openCustomer,
+                        onOpenVoiceEntry = { viewModel.openVoiceCapture(null) },
+                        onOpenManualEntry = { viewModel.openManualEntry(null) },
+                        onOpenNewCustomer = viewModel::openNewCustomerDialog,
+                        onOpenExportAll = { viewModel.openExportSheet(null) },
+                        onOpenSettings = viewModel::openSettings,
+                    )
+                }
+            }
+        }
+    }
+
+    // ---- Modal Sheets & Dialogs ----
+    if (showVoiceSheet) {
+        VoiceCaptureSheet(
+            targetCustomer = voiceTargetCustomer,
+            speechState = speechState,
+            onStartListening = viewModel::startSpeechListening,
+            onStopListening = viewModel::stopSpeechListening,
+            onSubmitTranscript = viewModel::processTranscriptForApproval,
+            onDismiss = viewModel::dismissVoiceCapture,
+        )
+    }
+
+    activeDraft?.let { draft ->
+        RecordApprovalSheet(
+            initialDraft = draft,
+            existingCustomers = allCustomers,
+            currency = currency,
+            onApproveSave = viewModel::approveAndSaveDraft,
+            onReRecordVoice = viewModel::reRecordFromDraft,
+            onDismiss = viewModel::dismissDraft,
+        )
+    }
+
+    if (showExportSheet) {
+        val scopeLabel = if (exportScopeCustomerId != null) {
+            val cust = allCustomers.firstOrNull { it.id == exportScopeCustomerId }
+            cust?.name ?: "سجل العميل"
+        } else {
+            "جميع العملاء والسجلات (${allCustomers.size})"
+        }
+        ExportSheet(
+            scopeLabel = scopeLabel,
+            isExporting = isExporting,
+            history = exportHistory,
+            onExport = viewModel::exportReport,
+            onShareText = { viewModel.shareTextReport(exportScopeCustomerId) },
+            onShareHistory = viewModel::shareHistoryEntry,
+            onDeleteHistory = viewModel::deleteHistoryEntry,
+            onDismiss = viewModel::dismissExportSheet,
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            currentCurrency = currency,
+            currentBusinessName = businessName,
+            currentLocale = speechLocale,
+            onSave = viewModel::saveSettings,
+            onDismiss = viewModel::dismissSettings,
+        )
+    }
+
+    if (showNewCustomerDialog) {
+        CustomerEditorDialog(
+            existing = null,
+            onConfirm = viewModel::createCustomer,
+            onDismiss = viewModel::dismissNewCustomerDialog,
+        )
+    }
+
+    editingCustomer?.let { customer ->
+        CustomerEditorDialog(
+            existing = customer,
+            onConfirm = { name, phone, notes -> viewModel.updateCustomer(customer, name, phone, notes) },
+            onDismiss = viewModel::dismissEditCustomerDialog,
+        )
+    }
+}

@@ -1,0 +1,292 @@
+package com.example.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import java.io.File
+
+data class CurrencyOption(val symbol: String, val name: String)
+
+val SupportedCurrencies = listOf(
+    CurrencyOption("ر.س", "ريال سعودي"),
+    CurrencyOption("ج.م", "جنيه مصري"),
+    CurrencyOption("د.إ", "درهم إماراتي"),
+    CurrencyOption("د.ك", "دينار كويتي"),
+    CurrencyOption("د.أ", "دينار أردني"),
+    CurrencyOption("د.ع", "دينار عراقي"),
+    CurrencyOption("ر.ي", "ريال يمني"),
+    CurrencyOption("ل.س", "ليرة سورية"),
+    CurrencyOption("ر.ع", "ريال عُماني"),
+    CurrencyOption("د.ب", "دينار بحريني"),
+    CurrencyOption("ر.ق", "ريال قطري"),
+    CurrencyOption("د.م", "درهم مغربي"),
+    CurrencyOption("د.ت", "دينار تونسي"),
+    CurrencyOption("$", "دولار أمريكي"),
+    CurrencyOption("€", "يورو"),
+)
+
+class PreferencesStore(context: Context) {
+    private val prefs = context.getSharedPreferences("voice_ledger_prefs", Context.MODE_PRIVATE)
+
+    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, "ر.س") ?: "ر.س")
+    val currency: StateFlow<String> = _currency.asStateFlow()
+
+    private val _businessName = MutableStateFlow(prefs.getString(KEY_BUSINESS_NAME, "دفتر الصوت") ?: "دفتر الصوت")
+    val businessName: StateFlow<String> = _businessName.asStateFlow()
+
+    private val _speechLocale = MutableStateFlow(prefs.getString(KEY_SPEECH_LOCALE, "ar-SA") ?: "ar-SA")
+    val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
+
+    fun setCurrency(value: String) {
+        val clean = value.trim().ifEmpty { "ر.س" }
+        prefs.edit().putString(KEY_CURRENCY, clean).apply()
+        _currency.value = clean
+    }
+
+    fun setBusinessName(value: String) {
+        val clean = value.trim().ifEmpty { "دفتر الصوت" }
+        prefs.edit().putString(KEY_BUSINESS_NAME, clean).apply()
+        _businessName.value = clean
+    }
+
+    fun setSpeechLocale(value: String) {
+        prefs.edit().putString(KEY_SPEECH_LOCALE, value).apply()
+        _speechLocale.value = value
+    }
+
+    companion object {
+        private const val KEY_CURRENCY = "currency"
+        private const val KEY_BUSINESS_NAME = "business_name"
+        private const val KEY_SPEECH_LOCALE = "speech_locale"
+    }
+}
+
+class LedgerRepository(private val dao: LedgerDao) {
+    val allCustomers: Flow<List<CustomerEntity>> = dao.observeAllCustomers()
+    val allTransactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
+    val exportHistory: Flow<List<ExportHistoryEntity>> = dao.observeExportHistory()
+
+    val customerSummaries: Flow<List<CustomerSummary>> = combine(
+        dao.observeAllCustomers(),
+        dao.observeAllTransactions(),
+    ) { customers, transactions ->
+        val grouped = transactions.groupBy { it.customerId }
+        customers.map { customer ->
+            val items = grouped[customer.id].orEmpty()
+            var credit = 0.0
+            var debit = 0.0
+            var cash = 0.0
+            var deferred = 0.0
+            for (tx in items) {
+                when (tx.transactionType) {
+                    TransactionType.CREDIT -> credit += tx.amount
+                    TransactionType.DEBIT -> debit += tx.amount
+                }
+                when (tx.payment) {
+                    PaymentMethod.CASH -> cash += tx.amount
+                    PaymentMethod.DEFERRED -> deferred += tx.amount
+                }
+            }
+            CustomerSummary(
+                customer = customer,
+                totalCredit = credit,
+                totalDebit = debit,
+                cashTotal = cash,
+                deferredTotal = deferred,
+                transactionCount = items.size,
+                lastTransaction = items.firstOrNull(),
+            )
+        }.sortedByDescending { it.lastActivityTimestamp }
+    }
+
+    val dashboardStats: Flow<DashboardStats> = combine(
+        dao.observeAllCustomers(),
+        dao.observeAllTransactions(),
+    ) { customers, transactions ->
+        var credit = 0.0
+        var debit = 0.0
+        var cash = 0.0
+        var deferred = 0.0
+        for (tx in transactions) {
+            when (tx.transactionType) {
+                TransactionType.CREDIT -> credit += tx.amount
+                TransactionType.DEBIT -> debit += tx.amount
+            }
+            when (tx.payment) {
+                PaymentMethod.CASH -> cash += tx.amount
+                PaymentMethod.DEFERRED -> deferred += tx.amount
+            }
+        }
+        DashboardStats(
+            totalCredit = credit,
+            totalDebit = debit,
+            totalCash = cash,
+            totalDeferred = deferred,
+            customerCount = customers.size,
+            transactionCount = transactions.size,
+        )
+    }
+
+    fun observeCustomer(customerId: Long): Flow<CustomerEntity?> =
+        dao.observeCustomerById(customerId)
+
+    fun observeTransactionsForCustomer(customerId: Long): Flow<List<TransactionEntity>> =
+        dao.observeTransactionsForCustomer(customerId)
+
+    suspend fun saveApprovedTransaction(
+        editingTransactionId: Long?,
+        customerIdHint: Long?,
+        customerName: String,
+        customerPhone: String,
+        subject: String,
+        amount: Double,
+        type: TransactionType,
+        paymentMethod: PaymentMethod,
+        notes: String,
+        isVoiceEntry: Boolean,
+        rawTranscript: String,
+        timestamp: Long,
+    ): Long {
+        val now = System.currentTimeMillis()
+        val trimmedName = customerName.trim()
+        val trimmedPhone = customerPhone.trim()
+
+        val resolvedCustomerId = when {
+            customerIdHint != null -> {
+                val existing = dao.getCustomerById(customerIdHint)
+                if (existing != null) {
+                    if (existing.name != trimmedName || (trimmedPhone.isNotEmpty() && existing.phone != trimmedPhone)) {
+                        dao.updateCustomer(
+                            existing.copy(
+                                name = trimmedName,
+                                phone = trimmedPhone.ifEmpty { existing.phone },
+                                updatedAt = now,
+                            )
+                        )
+                    } else {
+                        dao.touchCustomer(existing.id, now)
+                    }
+                    existing.id
+                } else {
+                    getOrCreateCustomerByName(trimmedName, trimmedPhone, now)
+                }
+            }
+            else -> getOrCreateCustomerByName(trimmedName, trimmedPhone, now)
+        }
+
+        val cleanSubject = subject.trim().ifEmpty {
+            if (type == TransactionType.CREDIT) "دفعة / له" else "عملية / عليه"
+        }
+
+        val entity = TransactionEntity(
+            id = editingTransactionId ?: 0L,
+            customerId = resolvedCustomerId,
+            subject = cleanSubject,
+            amount = amount,
+            type = type.code,
+            paymentMethod = paymentMethod.code,
+            notes = notes.trim(),
+            isVoiceEntry = isVoiceEntry,
+            rawTranscript = rawTranscript.trim(),
+            timestamp = timestamp,
+        )
+
+        if (editingTransactionId != null && editingTransactionId > 0L) {
+            dao.updateTransaction(entity)
+        } else {
+            dao.insertTransaction(entity)
+        }
+        dao.touchCustomer(resolvedCustomerId, now)
+        return resolvedCustomerId
+    }
+
+    private suspend fun getOrCreateCustomerByName(name: String, phone: String, now: Long): Long {
+        val existing = dao.findCustomerByExactName(name)
+        return if (existing != null) {
+            if (phone.isNotEmpty() && existing.phone.isEmpty()) {
+                dao.updateCustomer(existing.copy(phone = phone, updatedAt = now))
+            } else {
+                dao.touchCustomer(existing.id, now)
+            }
+            existing.id
+        } else {
+            dao.insertCustomer(
+                CustomerEntity(
+                    name = name,
+                    phone = phone,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            )
+        }
+    }
+
+    suspend fun restoreTransaction(tx: TransactionEntity) {
+        dao.insertTransaction(tx.copy(id = 0))
+        dao.touchCustomer(tx.customerId, System.currentTimeMillis())
+    }
+
+    suspend fun createCustomer(name: String, phone: String, notes: String): Long {
+        val now = System.currentTimeMillis()
+        val existing = dao.findCustomerByExactName(name.trim())
+        if (existing != null) return existing.id
+        return dao.insertCustomer(
+            CustomerEntity(
+                name = name.trim(),
+                phone = phone.trim(),
+                notes = notes.trim(),
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+    }
+
+    suspend fun updateCustomer(customer: CustomerEntity) {
+        dao.updateCustomer(customer.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteCustomer(customer: CustomerEntity) {
+        dao.deleteCustomer(customer)
+    }
+
+    suspend fun deleteTransaction(transaction: TransactionEntity) {
+        dao.deleteTransaction(transaction)
+    }
+
+    suspend fun getCustomerOnce(customerId: Long): CustomerEntity? =
+        dao.getCustomerById(customerId)
+
+    suspend fun getAllCustomersOnce(): List<CustomerEntity> =
+        dao.getAllCustomersOnce()
+
+    suspend fun getTransactionsForCustomerOnce(customerId: Long): List<TransactionEntity> =
+        dao.getTransactionsForCustomerOnce(customerId)
+
+    suspend fun getAllTransactionsOnce(): List<TransactionEntity> =
+        dao.getAllTransactionsOnce()
+
+    suspend fun recordExport(
+        file: File,
+        format: ExportFormat,
+        scopeLabel: String,
+    ): ExportHistoryEntity {
+        val entry = ExportHistoryEntity(
+            fileName = file.name,
+            format = format.code,
+            scopeLabel = scopeLabel,
+            filePath = file.absolutePath,
+            sizeBytes = file.length(),
+            createdAt = System.currentTimeMillis(),
+        )
+        val id = dao.insertExportHistory(entry)
+        return entry.copy(id = id)
+    }
+
+    suspend fun deleteExportEntry(entry: ExportHistoryEntity) {
+        runCatching { File(entry.filePath).delete() }
+        dao.deleteExportHistory(entry)
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="emerald_primary">#FF0F5C4D</color>
+    <color name="emerald_dark">#FF084236</color>
+    <color name="brass_gold">#FFC28F2C</color>
+    <color name="warm_ivory">#FFF7F5F0</color>
+    <color name="slate_ink">#FF182220</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

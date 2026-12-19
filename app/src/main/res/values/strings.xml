@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">دفتر الصوت</string>
+    <string name="app_subtitle">دفتر حسابات محلي بالإدخال الصوتي</string>
+    <string name="voice_entry">إدخال صوتي</string>
+    <string name="manual_entry">إضافة يدوية</string>
+    <string name="confirm_and_save">موافقة وحفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="share">مشاركة</string>
+    <string name="export">تصدير</string>
+    <string name="save_to_device">حفظ في الهاتف</string>
+    <string name="search_customers_hint">ابحث باسم العميل أو رقم الهاتف...</string>
+    <string name="no_records_title">ابدأ أول سجل في دفترك</string>
+    <string name="no_records_subtitle">سجّل العملية بصوتك ثم راجع القيم واضغط «موافقة وحفظ» للتخزين المحلي الآمن دون تسجيل دخول</string>
+    <string name="credit_label">له (دائن)</string>
+    <string name="debit_label">عليه (مدين)</string>
+    <string name="cash_label">نقداً</string>
+    <string name="deferred_label">آجل</string>
+    <string name="settled_label">متوازن</string>
+    <string name="voice_permission_rationale">نحتاج إلى إذن الميكروفون للاستماع إلى العمليات المالية وتحويلها إلى سجلات محلية</string>
+    <string name="grant_permission">منح الإذن</string>
+    <string name="export_pdf">ملف PDF</string>
+    <string name="export_excel">ملف Excel</string>
+    <string name="export_word">ملف Word</string>
+    <string name="share_text">مشاركة كنص</string>
+    <string name="local_storage_badge">محلي • بدون تسجيل دخول</string>
+    <string name="customer_name">اسم العميل</string>
+    <string name="operation_subject">العملية / الموضوع</string>
+    <string name="amount_label">المبلغ</string>
+    <string name="phone_optional">رقم الهاتف (اختياري)</string>
+    <string name="notes_optional">ملاحظات (اختياري)</string>
+</resources>
