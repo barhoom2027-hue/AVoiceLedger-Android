@@ -27,7 +27,6 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
 
       - name: Install Android platform
         run: sdkmanager "platforms;android-36"
@@ -35,7 +34,7 @@ jobs:
       - name: Generate Debug Keystore
         run: |
           keytool -genkeypair -v \
-         -keystore debug.keystore \
+            -keystore debug.keystore \
             -storepass android \
             -alias androiddebugkey \
             -keypass android \
