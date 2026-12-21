@@ -21,6 +21,8 @@ import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
 import com.example.voice.VoiceLedgerAiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -244,7 +246,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val fallback = ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
             try {
-                val ai = VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name })
+                val ai = withContext(Dispatchers.IO) { VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name }) }
                 val matched = fixed ?: allCustomers.value.firstOrNull {
                     ai.customerName?.trim()?.equals(it.name.trim(), ignoreCase = true) == true
                 }
