@@ -5,8 +5,8 @@ const CORS = {
 };
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const DEFAULT_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODELS = ["gemini-2.5-flash-lite"];
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite"];
 
 const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 5000;
