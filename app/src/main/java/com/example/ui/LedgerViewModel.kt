@@ -20,6 +20,7 @@ import com.example.export.ExportReportBuilder
 import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
+import com.example.voice.VoiceLedgerAiClient
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -237,28 +238,47 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val fixed = _voiceTargetCustomer.value
-        val parsed = ArabicVoiceParser.parse(
-            transcript = clean,
-            existingCustomers = allCustomers.value,
-            fixedCustomer = fixed,
-        )
         speechController.reset()
         _showVoiceSheet.value = false
 
-        _activeDraft.value = RecordEditorDraft(
-            editingTransactionId = null,
-            customerIdHint = parsed.matchedCustomerId,
-            customerName = parsed.customerName,
-            subject = parsed.subject,
-            amountText = parsed.amountText,
-            type = parsed.type,
-            paymentMethod = parsed.paymentMethod,
-            isVoiceEntry = true,
-            rawTranscript = clean,
-            timestamp = System.currentTimeMillis(),
-            lockCustomer = fixed != null,
-            showConfidenceHint = true,
-        )
+        viewModelScope.launch {
+            val fallback = ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
+            try {
+                val ai = VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name })
+                val matched = fixed ?: allCustomers.value.firstOrNull {
+                    ai.customerName?.trim()?.equals(it.name.trim(), ignoreCase = true) == true
+                }
+                val type = when (ai.direction) {
+                    "له" -> TransactionType.CREDIT
+                    "عليه" -> TransactionType.DEBIT
+                    else -> fallback.type
+                }
+                val payment = when (ai.paymentType) {
+                    "آجل" -> PaymentMethod.DEFERRED
+                    "نقداً" -> PaymentMethod.CASH
+                    else -> fallback.paymentMethod
+                }
+                _activeDraft.value = RecordEditorDraft(
+                    customerIdHint = matched?.id ?: fallback.matchedCustomerId,
+                    customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
+                    subject = ai.description.orEmpty().ifBlank { fallback.subject },
+                    amountText = ai.amount?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
+                    type = type, paymentMethod = payment, isVoiceEntry = true,
+                    rawTranscript = ai.transcript.ifBlank { clean },
+                    timestamp = System.currentTimeMillis(), lockCustomer = fixed != null,
+                    showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
+                )
+            } catch (error: Exception) {
+                _activeDraft.value = RecordEditorDraft(
+                    customerIdHint = fallback.matchedCustomerId, customerName = fallback.customerName,
+                    subject = fallback.subject, amountText = fallback.amountText,
+                    type = fallback.type, paymentMethod = fallback.paymentMethod,
+                    isVoiceEntry = true, rawTranscript = clean, timestamp = System.currentTimeMillis(),
+                    lockCustomer = fixed != null, showConfidenceHint = true,
+                )
+                _events.tryEmit(UiEvent.ShowMessage("تعذر الوصول إلى الذكاء الاصطناعي؛ تم استخدام التحليل المحلي."))
+            }
+        }
     }
 
     // ---- Manual Add & Edit Flow ----
