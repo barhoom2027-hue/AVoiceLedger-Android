@@ -17,7 +17,7 @@ data class AiTransactionResult(
 )
 
 object VoiceLedgerAiClient {
-    private const val ENDPOINT = "https://voiceledger-ai.barhoom2027-ec0.workers.dev/"
+    private const val ENDPOINT = "https://voiceledger-ai.barhoom-voiceledger.workers.dev/"
 
     fun analyze(transcript: String, customers: List<String>): AiTransactionResult {
         val requestBody = JSONObject()
