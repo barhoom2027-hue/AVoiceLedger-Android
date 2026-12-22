@@ -11,8 +11,11 @@ import androidx.room.RoomDatabase
         TransactionEntity::class,
         ExportHistoryEntity::class,
         CurrencyRateEntity::class,
+        AccountEntity::class,
+        JournalEntryEntity::class,
+        JournalLineEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,21 +28,35 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN exchangeRateToBase REAL NOT NULL DEFAULT 1.0")
                 db.execSQL("ALTER TABLE transactions ADD COLUMN amountInBaseCurrency REAL NOT NULL DEFAULT 0.0")
                 db.execSQL("UPDATE transactions SET amountInBaseCurrency = amount")
-                db.execSQL("CREATE TABLE IF NOT EXISTS currency_rates (fromCurrency TEXT NOT NULL, toCurrency TEXT NOT NULL, rate REAL NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(fromCurrency, toCurrency))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS currency_rates (fromCurrency TEXT NOT NULL, toCurrency TEXT NOT NULL, rate REAL NOT NULL, updatedAt INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'USER', PRIMARY KEY(fromCurrency, toCurrency))")
             }
         }
 
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE currency_rates ADD COLUMN source TEXT NOT NULL DEFAULT 'USER'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL, normalBalance TEXT NOT NULL, currencyCode TEXT NOT NULL DEFAULT 'YER', isSystem INTEGER NOT NULL DEFAULT 0, isActive INTEGER NOT NULL DEFAULT 1)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_accounts_code ON accounts(code)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS journal_entries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, entryNumber TEXT NOT NULL, transactionId INTEGER, description TEXT NOT NULL, entryDate INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'POSTED', reversesEntryId INTEGER, createdAt INTEGER NOT NULL, FOREIGN KEY(transactionId) REFERENCES transactions(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_journal_entries_transactionId ON journal_entries(transactionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_entryDate ON journal_entries(entryDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS journal_lines (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, journalEntryId INTEGER NOT NULL, accountId INTEGER NOT NULL, customerId INTEGER, debitBase REAL NOT NULL DEFAULT 0.0, creditBase REAL NOT NULL DEFAULT 0.0, currencyCode TEXT NOT NULL DEFAULT 'YER', originalAmount REAL NOT NULL DEFAULT 0.0, exchangeRateToBase REAL NOT NULL DEFAULT 1.0, memo TEXT NOT NULL DEFAULT '', FOREIGN KEY(journalEntryId) REFERENCES journal_entries(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(accountId) REFERENCES accounts(id) ON UPDATE NO ACTION ON DELETE RESTRICT, FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journal_lines_journalEntryId ON journal_lines(journalEntryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journal_lines_accountId ON journal_lines(accountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journal_lines_customerId ON journal_lines(customerId)")
+                db.execSQL("INSERT OR IGNORE INTO accounts(code,name,category,normalBalance,currencyCode,isSystem,isActive) VALUES ('1100','الصندوق','ASSET','DEBIT','YER',1,1),('1200','العملاء - الذمم المدينة','ASSET','DEBIT','YER',1,1),('2100','التزامات العملاء','LIABILITY','CREDIT','YER',1,1),('4100','إيرادات المبيعات والخدمات','REVENUE','CREDIT','YER',1,1),('5100','مصروفات تشغيلية','EXPENSE','DEBIT','YER',1,1)")
+            }
+        }
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
+        @Volatile private var INSTANCE: AppDatabase? = null
+
+        fun getInstance(context: Context): AppDatabase =
+            INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "voice_ledger_local.db",
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
-        }
     }
 }
