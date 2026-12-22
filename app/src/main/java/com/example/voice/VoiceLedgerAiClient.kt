@@ -33,7 +33,7 @@ object VoiceLedgerAiClient {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
         }
 
-        try {
+        return try {
             connection.outputStream.use { it.write(requestBody.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
