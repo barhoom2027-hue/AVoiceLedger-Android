@@ -28,7 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN exchangeRateToBase REAL NOT NULL DEFAULT 1.0")
                 db.execSQL("ALTER TABLE transactions ADD COLUMN amountInBaseCurrency REAL NOT NULL DEFAULT 0.0")
                 db.execSQL("UPDATE transactions SET amountInBaseCurrency = amount")
-                db.execSQL("CREATE TABLE IF NOT EXISTS currency_rates (fromCurrency TEXT NOT NULL, toCurrency TEXT NOT NULL, rate REAL NOT NULL, updatedAt INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'USER', PRIMARY KEY(fromCurrency, toCurrency))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS currency_rates (fromCurrency TEXT NOT NULL, toCurrency TEXT NOT NULL, rate REAL NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(fromCurrency, toCurrency))")
             }
         }
 
