@@ -184,6 +184,34 @@ fun RecordApprovalSheet(
                 }
             }
 
+            if (draft.isVoiceEntry) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (draft.analysisSource == com.example.ui.AnalysisSource.GEMINI)
+                        MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("analysis_source_indicator"),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = draft.analysisSource.label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (draft.analysisSource == com.example.ui.AnalysisSource.GEMINI)
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        draft.aiModel?.let { model ->
+                            Text(
+                                text = "المحرك: $model",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // Type Selector: عليه vs له
