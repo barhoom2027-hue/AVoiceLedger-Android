@@ -36,6 +36,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
+enum class AnalysisSource(val label: String) {
+    GEMINI("تم التحليل بواسطة Gemini AI"),
+    LOCAL("تم التحليل محلياً دون اتصال بالذكاء الاصطناعي"),
+    NOT_APPLICABLE("إدخال يدوي")
+}
+
 enum class CustomerFilter(val label: String) {
     ALL("الكل"),
     DEBIT_ONLY("عليه رصيد"),
@@ -66,6 +72,8 @@ data class RecordEditorDraft(
     val timestamp: Long = System.currentTimeMillis(),
     val lockCustomer: Boolean = false,
     val showConfidenceHint: Boolean = false,
+    val analysisSource: AnalysisSource = AnalysisSource.NOT_APPLICABLE,
+    val aiModel: String? = null,
 )
 
 data class ExportResultReady(
@@ -269,6 +277,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     rawTranscript = ai.transcript.ifBlank { clean },
                     timestamp = System.currentTimeMillis(), lockCustomer = fixed != null,
                     showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
+                    analysisSource = AnalysisSource.GEMINI,
+                    aiModel = "Gemini AI",
                 )
             } catch (error: Exception) {
                 _activeDraft.value = RecordEditorDraft(
@@ -277,6 +287,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     type = fallback.type, paymentMethod = fallback.paymentMethod,
                     isVoiceEntry = true, rawTranscript = clean, timestamp = System.currentTimeMillis(),
                     lockCustomer = fixed != null, showConfidenceHint = true,
+                    analysisSource = AnalysisSource.LOCAL,
+                    aiModel = null,
                 )
                 _events.tryEmit(UiEvent.ShowMessage("تعذر الوصول إلى الذكاء الاصطناعي؛ تم استخدام التحليل المحلي."))
             }
