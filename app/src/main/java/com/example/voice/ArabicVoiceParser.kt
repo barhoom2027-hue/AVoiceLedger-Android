@@ -73,6 +73,8 @@ object ArabicVoiceParser {
         val normalized = normalizeDigits(raw)
             .replace('أ', 'أ')
             .replace("،", " ")
+            // Preserve a thousands separator in values such as 4,000 or 12,500.
+            .replace(Regex("(?<=\\\\d),(?=\\\\d{3}(?:\\\\D|$))"), "")
             .replace(",", " ")
             .replace(".", ".")
             .replace(Regex("\\s+"), " ")
