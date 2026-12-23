@@ -117,7 +117,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             com.example.export.PeriodicStatementScheduler.configure(
                 application,
-                preferences.statementSchedule.value,
+                if (preferences.automaticBackupEnabled.value && preferences.backupFolderUri.value.isNotBlank()) preferences.statementSchedule.value else "OFF",
             )
         }
     }
