@@ -34,6 +34,11 @@ class PreferencesStore(context: Context) {
     private val _statementSchedule = MutableStateFlow(prefs.getString(KEY_STATEMENT_SCHEDULE, "OFF") ?: "OFF")
     val statementSchedule: StateFlow<String> = _statementSchedule.asStateFlow()
 
+    private val _backupFolderUri = MutableStateFlow(prefs.getString(KEY_BACKUP_FOLDER_URI, "") ?: "")
+    val backupFolderUri: StateFlow<String> = _backupFolderUri.asStateFlow()
+    private val _automaticBackupEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_BACKUP, false))
+    val automaticBackupEnabled: StateFlow<Boolean> = _automaticBackupEnabled.asStateFlow()
+
     private val _speechLocale = MutableStateFlow(prefs.getString(KEY_SPEECH_LOCALE, "ar-SA") ?: "ar-SA")
     val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
     private val _configured = MutableStateFlow(prefs.getBoolean(KEY_CONFIGURED, false))
@@ -57,6 +62,8 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_SPEECH_LOCALE, value).apply()
         _speechLocale.value = value
     }
+    fun setBackupFolderUri(value: String) { prefs.edit().putString(KEY_BACKUP_FOLDER_URI, value).apply(); _backupFolderUri.value = value }
+    fun setAutomaticBackupEnabled(value: Boolean) { prefs.edit().putBoolean(KEY_AUTO_BACKUP, value).apply(); _automaticBackupEnabled.value = value }
     fun setConfigured(value: Boolean) {
         prefs.edit().putBoolean(KEY_CONFIGURED, value).apply()
         _configured.value = value
@@ -67,6 +74,8 @@ class PreferencesStore(context: Context) {
         private const val KEY_SPEECH_LOCALE = "speech_locale"
         private const val KEY_STATEMENT_SCHEDULE = "statement_schedule"
         private const val KEY_CONFIGURED = "store_configured"
+        private const val KEY_BACKUP_FOLDER_URI = "backup_folder_uri"
+        private const val KEY_AUTO_BACKUP = "automatic_backup_enabled"
     }
 }
 
