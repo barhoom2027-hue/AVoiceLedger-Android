@@ -1,6 +1,8 @@
 package com.example.export
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -20,7 +22,7 @@ class PeriodicStatementWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result = runCatching {
         val prefs = PreferencesStore(applicationContext)
-        if (!prefs.configured.value || prefs.statementSchedule.value == "OFF") return Result.success()
+        if (!prefs.configured.value || !prefs.automaticBackupEnabled.value || prefs.statementSchedule.value == "OFF" || prefs.backupFolderUri.value.isBlank()) return Result.success()
         val repository = LedgerRepository(AppDatabase.getInstance(applicationContext).ledgerDao())
         val report = ExportReportBuilder.buildForAll(
             businessName = prefs.businessName.value.ifBlank { "متجري" },
@@ -28,12 +30,20 @@ class PeriodicStatementWorker(
             customers = repository.getAllCustomersOnce(),
             transactions = repository.getAllTransactionsOnce(),
         )
-        ExportManager.generateFile(
+        val file = ExportManager.generateFile(
             context = applicationContext,
             report = report,
             format = ExportFormat.PDF,
             baseNameHint = "كشف_دوري_${prefs.businessName.value}",
         )
+        val destination = DocumentsContract.createDocument(
+            applicationContext.contentResolver, Uri.parse(prefs.backupFolderUri.value),
+            ExportFormat.PDF.mimeType, file.name
+        ) ?: error("تعذر إنشاء النسخة في المجلد المختار")
+        val copied = ExportManager.copyFileToUri(applicationContext, file, destination)
+        file.delete()
+        if (!copied) error("تعذر حفظ النسخة في المجلد المختار")
+        Unit
     }.fold(
         onSuccess = { Result.success() },
         onFailure = { Result.retry() },
