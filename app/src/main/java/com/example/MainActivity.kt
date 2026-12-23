@@ -71,6 +71,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
     val businessName by viewModel.businessName.collectAsStateWithLifecycle()
     val currency by viewModel.currency.collectAsStateWithLifecycle()
     val speechLocale by viewModel.speechLocale.collectAsStateWithLifecycle()
+    val statementSchedule by viewModel.statementSchedule.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
     val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
@@ -310,6 +311,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
             currentCurrency = currency,
             currentBusinessName = businessName,
             currentLocale = speechLocale,
+            currentSchedule = statementSchedule,
             onSave = viewModel::saveSettings,
             onDismiss = viewModel::dismissSettings,
         )
