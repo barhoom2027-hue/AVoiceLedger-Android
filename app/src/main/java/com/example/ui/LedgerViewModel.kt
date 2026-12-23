@@ -105,6 +105,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val currency: StateFlow<String> = preferences.currency
     val businessName: StateFlow<String> = preferences.businessName
     val speechLocale: StateFlow<String> = preferences.speechLocale
+    val statementSchedule: StateFlow<String> = preferences.statementSchedule
     val speechState: StateFlow<SpeechUiState> = speechController.state
 
     private val _searchQuery = MutableStateFlow("")
@@ -567,10 +568,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _showSettingsSheet.value = false
     }
 
-    fun saveSettings(currency: String, businessName: String, speechLocale: String) {
+    fun saveSettings(currency: String, businessName: String, speechLocale: String, statementSchedule: String) {
         preferences.setCurrency(currency)
         preferences.setBusinessName(businessName)
         preferences.setSpeechLocale(speechLocale)
+        preferences.setStatementSchedule(statementSchedule)
+        com.example.export.PeriodicStatementScheduler.configure(getApplication(), statementSchedule)
         preferences.setConfigured(currency.isNotBlank() && businessName.isNotBlank())
         _showSettingsSheet.value = false
         _events.tryEmit(UiEvent.ShowMessage("تم حفظ الإعدادات"))
