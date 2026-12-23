@@ -72,6 +72,8 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
     val currency by viewModel.currency.collectAsStateWithLifecycle()
     val speechLocale by viewModel.speechLocale.collectAsStateWithLifecycle()
     val statementSchedule by viewModel.statementSchedule.collectAsStateWithLifecycle()
+    val backupFolderUri by viewModel.backupFolderUri.collectAsStateWithLifecycle()
+    val automaticBackupEnabled by viewModel.automaticBackupEnabled.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
     val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
@@ -112,6 +114,8 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
         pendingSaveFile?.let { viewModel.handleSaveToUriResult(it, uri) }
         pendingSaveFile = null
     }
+    val backupFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> viewModel.saveBackupFolder(uri) }
+
     val createWordLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(ExportFormat.WORD.mimeType),
     ) { uri ->
@@ -312,6 +316,10 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
             currentBusinessName = businessName,
             currentLocale = speechLocale,
             currentSchedule = statementSchedule,
+            currentBackupFolder = backupFolderUri,
+            automaticBackupEnabled = automaticBackupEnabled,
+            onChooseBackupFolder = { backupFolderLauncher.launch(null) },
+            onAutomaticBackupChange = viewModel::setAutomaticBackup,
             onSave = viewModel::saveSettings,
             onDismiss = viewModel::dismissSettings,
         )
