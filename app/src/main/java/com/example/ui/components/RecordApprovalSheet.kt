@@ -208,6 +208,14 @@ fun RecordApprovalSheet(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
+                        draft.analysisError?.let { reason ->
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "سبب تعذر الاتصال: $reason",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
                     }
                 }
             }
