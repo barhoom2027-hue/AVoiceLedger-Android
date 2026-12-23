@@ -124,6 +124,7 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation("androidx.work:work-runtime-ktx:2.10.0")
   implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.10.0")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
