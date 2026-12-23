@@ -337,6 +337,10 @@ fun SettingsSheet(
     currentBusinessName: String,
     currentLocale: String,
     currentSchedule: String,
+    currentBackupFolder: String,
+    automaticBackupEnabled: Boolean,
+    onChooseBackupFolder: () -> Unit,
+    onAutomaticBackupChange: (Boolean) -> Unit,
     onSave: (currency: String, businessName: String, locale: String, schedule: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -458,8 +462,15 @@ fun SettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            Text("مجلد النسخ الاحتياطي", style = MaterialTheme.typography.labelLarge)
+            Text(if (currentBackupFolder.isBlank()) "لم يتم اختيار مجلد" else "تم اختيار مجلد للحفظ", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onChooseBackupFolder, modifier = Modifier.fillMaxWidth()) { Text("اختيار مجلد الحفظ") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Switch(checked = automaticBackupEnabled, onCheckedChange = onAutomaticBackupChange)
+                Text(if (automaticBackupEnabled) "النسخ التلقائي مفعّل" else "النسخ التلقائي متوقف")
+            }
+            Text("لن يبدأ النسخ التلقائي قبل اختيار المجلد وتفعيل الخيار.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("النسخ الدوري لكشف الحساب", style = MaterialTheme.typography.labelLarge)
-            Text("يُنشئ التطبيق ملف PDF تلقائياً داخل مساحة التطبيق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(8.dp))
             listOf("OFF" to "إيقاف", "DAILY" to "يومياً", "WEEKLY" to "أسبوعياً", "MONTHLY" to "شهرياً").forEach { (value, label) ->
                 Surface(
