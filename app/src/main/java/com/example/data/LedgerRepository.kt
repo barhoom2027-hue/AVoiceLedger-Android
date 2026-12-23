@@ -31,6 +31,9 @@ class PreferencesStore(context: Context) {
     val currency: StateFlow<String> = _currency.asStateFlow()
     private val _businessName = MutableStateFlow(prefs.getString(KEY_BUSINESS_NAME, "") ?: "")
     val businessName: StateFlow<String> = _businessName.asStateFlow()
+    private val _statementSchedule = MutableStateFlow(prefs.getString(KEY_STATEMENT_SCHEDULE, "OFF") ?: "OFF")
+    val statementSchedule: StateFlow<String> = _statementSchedule.asStateFlow()
+
     private val _speechLocale = MutableStateFlow(prefs.getString(KEY_SPEECH_LOCALE, "ar-SA") ?: "ar-SA")
     val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
     private val _configured = MutableStateFlow(prefs.getBoolean(KEY_CONFIGURED, false))
@@ -46,6 +49,10 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_BUSINESS_NAME, clean).apply()
         _businessName.value = clean
     }
+    fun setStatementSchedule(value: String) {
+        prefs.edit().putString(KEY_STATEMENT_SCHEDULE, value).apply()
+        _statementSchedule.value = value
+    }
     fun setSpeechLocale(value: String) {
         prefs.edit().putString(KEY_SPEECH_LOCALE, value).apply()
         _speechLocale.value = value
@@ -58,6 +65,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_CURRENCY = "currency"
         private const val KEY_BUSINESS_NAME = "business_name"
         private const val KEY_SPEECH_LOCALE = "speech_locale"
+        private const val KEY_STATEMENT_SCHEDULE = "statement_schedule"
         private const val KEY_CONFIGURED = "store_configured"
     }
 }
