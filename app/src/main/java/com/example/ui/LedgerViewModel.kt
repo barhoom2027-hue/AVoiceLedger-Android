@@ -110,18 +110,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val automaticBackupEnabled: StateFlow<Boolean> = preferences.automaticBackupEnabled
     val speechState: StateFlow<SpeechUiState> = speechController.state
 
-    init {
-        // First launch: require store identity and base currency before ledger entry.
-        if (!preferences.configured.value) {
-            _showSettingsSheet.value = true
-        } else {
-            com.example.export.PeriodicStatementScheduler.configure(
-                application,
-                if (preferences.automaticBackupEnabled.value && preferences.backupFolderUri.value.isNotBlank()) preferences.statementSchedule.value else "OFF",
-            )
-        }
-    }
-
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -154,6 +142,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
+
+    init {
+        if (!preferences.configured.value) {
+            _showSettingsSheet.value = true
+        } else {
+            com.example.export.PeriodicStatementScheduler.configure(
+                application,
+                if (preferences.automaticBackupEnabled.value && preferences.backupFolderUri.value.isNotBlank()) preferences.statementSchedule.value else "OFF",
+            )
+        }
+    }
 
     private val _editingCustomerDialog = MutableStateFlow<CustomerEntity?>(null)
     val editingCustomerDialog: StateFlow<CustomerEntity?> = _editingCustomerDialog.asStateFlow()
