@@ -336,13 +336,15 @@ fun SettingsSheet(
     currentCurrency: String,
     currentBusinessName: String,
     currentLocale: String,
-    onSave: (currency: String, businessName: String, locale: String) -> Unit,
+    currentSchedule: String,
+    onSave: (currency: String, businessName: String, locale: String, schedule: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currency by remember(currentCurrency) { mutableStateOf(currentCurrency) }
     var businessName by remember(currentBusinessName) { mutableStateOf(currentBusinessName) }
     var locale by remember(currentLocale) { mutableStateOf(currentLocale) }
+    var schedule by remember(currentSchedule) { mutableStateOf(currentSchedule) }
 
     val localeOptions = remember {
         listOf(
@@ -455,9 +457,23 @@ fun SettingsSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("النسخ الدوري لكشف الحساب", style = MaterialTheme.typography.labelLarge)
+            Text("يُنشئ التطبيق ملف PDF تلقائياً داخل مساحة التطبيق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf("OFF" to "إيقاف", "DAILY" to "يومياً", "WEEKLY" to "أسبوعياً", "MONTHLY" to "شهرياً").forEach { (value, label) ->
+                Surface(
+                    color = if (schedule == value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { schedule = value },
+                ) {
+                    Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
             Button(
-                onClick = { onSave(currency, businessName, locale) },
+                onClick = { onSave(currency, businessName, locale, schedule) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
