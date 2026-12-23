@@ -569,14 +569,27 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveSettings(currency: String, businessName: String, speechLocale: String, statementSchedule: String) {
-        preferences.setCurrency(currency)
-        preferences.setBusinessName(businessName)
-        preferences.setSpeechLocale(speechLocale)
-        preferences.setStatementSchedule(statementSchedule)
-        com.example.export.PeriodicStatementScheduler.configure(getApplication(), statementSchedule)
-        preferences.setConfigured(currency.isNotBlank() && businessName.isNotBlank())
-        _showSettingsSheet.value = false
-        _events.tryEmit(UiEvent.ShowMessage("تم حفظ الإعدادات"))
+        if (currency.isBlank() || businessName.isBlank()) {
+            _events.tryEmit(UiEvent.ShowMessage("يرجى اختيار العملة وكتابة اسم المتجر"))
+            return
+        }
+        viewModelScope.launch {
+            val currentCode = com.example.data.currencyCodeForSymbol(preferences.currency.value)
+            val newCode = com.example.data.currencyCodeForSymbol(currency)
+            val hasTransactions = repository.getAllTransactionsOnce().isNotEmpty()
+            if (hasTransactions && currentCode != newCode) {
+                _events.tryEmit(UiEvent.ShowMessage("لا يمكن تغيير العملة الأساسية بعد تسجيل عمليات؛ لتجنب خلط أرصدة عملات مختلفة. يلزم تنفيذ تحويل أرصدة أولاً."))
+                return@launch
+            }
+            preferences.setCurrency(currency)
+            preferences.setBusinessName(businessName.trim())
+            preferences.setSpeechLocale(speechLocale)
+            preferences.setStatementSchedule(statementSchedule)
+            com.example.export.PeriodicStatementScheduler.configure(getApplication(), statementSchedule)
+            preferences.setConfigured(true)
+            _showSettingsSheet.value = false
+            _events.tryEmit(UiEvent.ShowMessage("تم حفظ إعدادات المتجر والعملة والنسخ الدوري"))
+        }
     }
 
     override fun onCleared() {
