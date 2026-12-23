@@ -11,27 +11,22 @@ import java.io.File
 data class CurrencyOption(val symbol: String, val name: String)
 
 val SupportedCurrencies = listOf(
-    CurrencyOption("ر.س", "ريال سعودي"),
-    CurrencyOption("ج.م", "جنيه مصري"),
-    CurrencyOption("د.إ", "درهم إماراتي"),
-    CurrencyOption("د.ك", "دينار كويتي"),
-    CurrencyOption("د.أ", "دينار أردني"),
-    CurrencyOption("د.ع", "دينار عراقي"),
-    CurrencyOption("ر.ي", "ريال يمني"),
-    CurrencyOption("ل.س", "ليرة سورية"),
-    CurrencyOption("ر.ع", "ريال عُماني"),
-    CurrencyOption("د.ب", "دينار بحريني"),
-    CurrencyOption("ر.ق", "ريال قطري"),
-    CurrencyOption("د.م", "درهم مغربي"),
-    CurrencyOption("د.ت", "دينار تونسي"),
-    CurrencyOption("$", "دولار أمريكي"),
-    CurrencyOption("€", "يورو"),
+    CurrencyOption("YER", "ريال يمني"),
+    CurrencyOption("USD", "دولار أمريكي"),
+    CurrencyOption("SAR", "ريال سعودي"),
 )
 
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences("voice_ledger_prefs", Context.MODE_PRIVATE)
 
-    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, "ر.س") ?: "ر.س")
+    private val _currency = MutableStateFlow(
+        when (prefs.getString(KEY_CURRENCY, "YER") ?: "YER") {
+            "ر.س" -> "SAR"
+            "ر.ي" -> "YER"
+            "$" -> "USD"
+            else -> prefs.getString(KEY_CURRENCY, "YER") ?: "YER"
+        }
+    )
     val currency: StateFlow<String> = _currency.asStateFlow()
 
     private val _businessName = MutableStateFlow(prefs.getString(KEY_BUSINESS_NAME, "دفتر الصوت") ?: "دفتر الصوت")
@@ -41,7 +36,7 @@ class PreferencesStore(context: Context) {
     val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
 
     fun setCurrency(value: String) {
-        val clean = value.trim().ifEmpty { "ر.س" }
+        val clean = value.trim().uppercase().takeIf { code -> SupportedCurrencies.any { it.symbol == code } } ?: "YER"
         prefs.edit().putString(KEY_CURRENCY, clean).apply()
         _currency.value = clean
     }
@@ -82,12 +77,12 @@ class LedgerRepository(private val dao: LedgerDao) {
             var deferred = 0.0
             for (tx in items) {
                 when (tx.transactionType) {
-                    TransactionType.CREDIT -> credit += tx.amount
-                    TransactionType.DEBIT -> debit += tx.amount
+                    TransactionType.CREDIT -> credit += tx.amountInBaseCurrency
+                    TransactionType.DEBIT -> debit += tx.amountInBaseCurrency
                 }
                 when (tx.payment) {
-                    PaymentMethod.CASH -> cash += tx.amount
-                    PaymentMethod.DEFERRED -> deferred += tx.amount
+                    PaymentMethod.CASH -> cash += tx.amountInBaseCurrency
+                    PaymentMethod.DEFERRED -> deferred += tx.amountInBaseCurrency
                 }
             }
             CustomerSummary(
