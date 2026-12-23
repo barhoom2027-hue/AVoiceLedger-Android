@@ -14,6 +14,7 @@ data class AiTransactionResult(
     val description: String?,
     val confidence: String,
     val needsConfirmation: List<String>,
+    val model: String,
 )
 
 object VoiceLedgerAiClient {
@@ -40,7 +41,7 @@ object VoiceLedgerAiClient {
             val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (status !in 200..299) {
                 val message = runCatching { JSONObject(responseText).optString("details").ifBlank { JSONObject(responseText).optString("error") } }.getOrDefault("HTTP $status")
-                throw IllegalStateException(message)
+                throw IllegalStateException(message.ifBlank { "HTTP $status" })
             }
             val root = JSONObject(responseText)
             if (!root.optBoolean("success")) throw IllegalStateException(root.optString("error", "AI analysis failed"))
@@ -56,6 +57,7 @@ object VoiceLedgerAiClient {
                 description = data.optString("description").takeUnless { it.isBlank() || it == "null" },
                 confidence = data.optString("confidence", "low"),
                 needsConfirmation = (0 until confirmations.length()).map { confirmations.optString(it) },
+                model = root.optString("model", "Gemini API").ifBlank { "Gemini API" },
             )
         } finally {
             connection.disconnect()
