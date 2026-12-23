@@ -108,6 +108,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val statementSchedule: StateFlow<String> = preferences.statementSchedule
     val speechState: StateFlow<SpeechUiState> = speechController.state
 
+    init {
+        // First launch: require store identity and base currency before ledger entry.
+        if (!preferences.configured.value) {
+            _showSettingsSheet.value = true
+        } else {
+            com.example.export.PeriodicStatementScheduler.configure(
+                application,
+                preferences.statementSchedule.value,
+            )
+        }
+    }
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
