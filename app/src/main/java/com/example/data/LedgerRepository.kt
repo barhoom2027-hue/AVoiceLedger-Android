@@ -70,42 +70,6 @@ class PreferencesStore(context: Context) {
     }
 }
 
-class PreferencesStore(context: Context) {
-    private val prefs = context.getSharedPreferences("voice_ledger_prefs", Context.MODE_PRIVATE)
-
-    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, "ر.س") ?: "ر.س")
-    val currency: StateFlow<String> = _currency.asStateFlow()
-
-    private val _businessName = MutableStateFlow(prefs.getString(KEY_BUSINESS_NAME, "دفتر الصوت") ?: "دفتر الصوت")
-    val businessName: StateFlow<String> = _businessName.asStateFlow()
-
-    private val _speechLocale = MutableStateFlow(prefs.getString(KEY_SPEECH_LOCALE, "ar-SA") ?: "ar-SA")
-    val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
-
-    fun setCurrency(value: String) {
-        val clean = value.trim().ifEmpty { "ر.س" }
-        prefs.edit().putString(KEY_CURRENCY, clean).apply()
-        _currency.value = clean
-    }
-
-    fun setBusinessName(value: String) {
-        val clean = value.trim().ifEmpty { "دفتر الصوت" }
-        prefs.edit().putString(KEY_BUSINESS_NAME, clean).apply()
-        _businessName.value = clean
-    }
-
-    fun setSpeechLocale(value: String) {
-        prefs.edit().putString(KEY_SPEECH_LOCALE, value).apply()
-        _speechLocale.value = value
-    }
-
-    companion object {
-        private const val KEY_CURRENCY = "currency"
-        private const val KEY_BUSINESS_NAME = "business_name"
-        private const val KEY_SPEECH_LOCALE = "speech_locale"
-    }
-}
-
 class LedgerRepository(private val dao: LedgerDao) {
     val allCustomers: Flow<List<CustomerEntity>> = dao.observeAllCustomers()
     val allTransactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
