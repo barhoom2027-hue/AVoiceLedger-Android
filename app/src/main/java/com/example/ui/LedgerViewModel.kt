@@ -106,6 +106,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val businessName: StateFlow<String> = preferences.businessName
     val speechLocale: StateFlow<String> = preferences.speechLocale
     val statementSchedule: StateFlow<String> = preferences.statementSchedule
+    val backupFolderUri: StateFlow<String> = preferences.backupFolderUri
+    val automaticBackupEnabled: StateFlow<Boolean> = preferences.automaticBackupEnabled
     val speechState: StateFlow<SpeechUiState> = speechController.state
 
     init {
@@ -580,6 +582,28 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _showSettingsSheet.value = false
     }
 
+    fun saveBackupFolder(uri: Uri?) {
+        if (uri == null) return
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        preferences.setBackupFolderUri(uri.toString())
+        _events.tryEmit(UiEvent.ShowMessage("تم اختيار مجلد النسخ الاحتياطي"))
+    }
+
+    fun setAutomaticBackup(enabled: Boolean) {
+        if (enabled && preferences.backupFolderUri.value.isBlank()) {
+            _events.tryEmit(UiEvent.ShowMessage("اختر مجلد الحفظ أولاً"))
+            return
+        }
+        preferences.setAutomaticBackupEnabled(enabled)
+        com.example.export.PeriodicStatementScheduler.configure(
+            getApplication(), if (enabled) preferences.statementSchedule.value else "OFF"
+        )
+    }
+
     fun saveSettings(currency: String, businessName: String, speechLocale: String, statementSchedule: String) {
         if (currency.isBlank() || businessName.isBlank()) {
             _events.tryEmit(UiEvent.ShowMessage("يرجى اختيار العملة وكتابة اسم المتجر"))
@@ -597,7 +621,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             preferences.setBusinessName(businessName.trim())
             preferences.setSpeechLocale(speechLocale)
             preferences.setStatementSchedule(statementSchedule)
-            com.example.export.PeriodicStatementScheduler.configure(getApplication(), statementSchedule)
+            com.example.export.PeriodicStatementScheduler.configure(getApplication(), if (preferences.automaticBackupEnabled.value && preferences.backupFolderUri.value.isNotBlank()) statementSchedule else "OFF")
             preferences.setConfigured(true)
             _showSettingsSheet.value = false
             _events.tryEmit(UiEvent.ShowMessage("تم حفظ إعدادات المتجر والعملة والنسخ الدوري"))
