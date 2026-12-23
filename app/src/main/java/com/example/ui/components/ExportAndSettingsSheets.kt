@@ -402,7 +402,7 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SupportedCurrencies.forEach { option ->
-                    val selected = currency == option.symbol
+                    val selected = currency == option.symbol || currency == option.code
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
