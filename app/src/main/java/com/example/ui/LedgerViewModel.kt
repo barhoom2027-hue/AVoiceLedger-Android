@@ -375,6 +375,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 isVoiceEntry = draft.isVoiceEntry,
                 rawTranscript = draft.rawTranscript,
                 timestamp = draft.timestamp,
+                currencyCode = com.example.data.currencyCodeForSymbol(currency.value),
             )
             _activeDraft.value = null
             val actionMsg = if (draft.editingTransactionId != null) {
@@ -570,6 +571,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         preferences.setCurrency(currency)
         preferences.setBusinessName(businessName)
         preferences.setSpeechLocale(speechLocale)
+        preferences.setConfigured(currency.isNotBlank() && businessName.isNotBlank())
         _showSettingsSheet.value = false
         _events.tryEmit(UiEvent.ShowMessage("تم حفظ الإعدادات"))
     }
