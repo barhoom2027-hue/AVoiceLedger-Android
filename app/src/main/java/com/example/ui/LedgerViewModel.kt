@@ -74,6 +74,7 @@ data class RecordEditorDraft(
     val showConfidenceHint: Boolean = false,
     val analysisSource: AnalysisSource = AnalysisSource.NOT_APPLICABLE,
     val aiModel: String? = null,
+    val analysisError: String? = null,
 )
 
 data class ExportResultReady(
@@ -278,7 +279,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     timestamp = System.currentTimeMillis(), lockCustomer = fixed != null,
                     showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
                     analysisSource = AnalysisSource.GEMINI,
-                    aiModel = "Gemini AI",
+                    aiModel = ai.model,
                 )
             } catch (error: Exception) {
                 _activeDraft.value = RecordEditorDraft(
@@ -289,8 +290,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     lockCustomer = fixed != null, showConfidenceHint = true,
                     analysisSource = AnalysisSource.LOCAL,
                     aiModel = null,
+                    analysisError = (error.localizedMessage ?: error.javaClass.simpleName).take(240),
                 )
-                _events.tryEmit(UiEvent.ShowMessage("تعذر الوصول إلى الذكاء الاصطناعي؛ تم استخدام التحليل المحلي."))
+                _events.tryEmit(UiEvent.ShowMessage("تعذر تحليل العملية بالذكاء الاصطناعي: ${(error.localizedMessage ?: error.javaClass.simpleName).take(160)}"))
             }
         }
     }
