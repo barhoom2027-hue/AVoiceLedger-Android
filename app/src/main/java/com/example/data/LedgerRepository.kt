@@ -8,25 +8,59 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import java.io.File
 
-data class CurrencyOption(val symbol: String, val name: String)
+data class CurrencyOption(val code: String, val symbol: String, val name: String)
 
 val SupportedCurrencies = listOf(
-    CurrencyOption("ر.س", "ريال سعودي"),
-    CurrencyOption("ج.م", "جنيه مصري"),
-    CurrencyOption("د.إ", "درهم إماراتي"),
-    CurrencyOption("د.ك", "دينار كويتي"),
-    CurrencyOption("د.أ", "دينار أردني"),
-    CurrencyOption("د.ع", "دينار عراقي"),
-    CurrencyOption("ر.ي", "ريال يمني"),
-    CurrencyOption("ل.س", "ليرة سورية"),
-    CurrencyOption("ر.ع", "ريال عُماني"),
-    CurrencyOption("د.ب", "دينار بحريني"),
-    CurrencyOption("ر.ق", "ريال قطري"),
-    CurrencyOption("د.م", "درهم مغربي"),
-    CurrencyOption("د.ت", "دينار تونسي"),
-    CurrencyOption("$", "دولار أمريكي"),
-    CurrencyOption("€", "يورو"),
+    CurrencyOption("YER", "ر.ي", "ريال يمني"),
+    CurrencyOption("SAR", "ر.س", "ريال سعودي"),
+    CurrencyOption("USD", "$", "دولار أمريكي"),
+    CurrencyOption("EUR", "€", "يورو"),
 )
+
+fun currencyCodeForSymbol(symbol: String): String =
+    SupportedCurrencies.firstOrNull { it.symbol == symbol }?.code
+        ?: SupportedCurrencies.firstOrNull { it.code == symbol }?.code
+        ?: "YER"
+
+fun currencySymbolForCode(code: String): String =
+    SupportedCurrencies.firstOrNull { it.code == code.uppercase() }?.symbol ?: code
+
+class PreferencesStore(context: Context) {
+    private val prefs = context.getSharedPreferences("voice_ledger_prefs", Context.MODE_PRIVATE)
+    private val _currency = MutableStateFlow(prefs.getString(KEY_CURRENCY, "") ?: "")
+    val currency: StateFlow<String> = _currency.asStateFlow()
+    private val _businessName = MutableStateFlow(prefs.getString(KEY_BUSINESS_NAME, "") ?: "")
+    val businessName: StateFlow<String> = _businessName.asStateFlow()
+    private val _speechLocale = MutableStateFlow(prefs.getString(KEY_SPEECH_LOCALE, "ar-SA") ?: "ar-SA")
+    val speechLocale: StateFlow<String> = _speechLocale.asStateFlow()
+    private val _configured = MutableStateFlow(prefs.getBoolean(KEY_CONFIGURED, false))
+    val configured: StateFlow<Boolean> = _configured.asStateFlow()
+
+    fun setCurrency(value: String) {
+        val clean = value.trim()
+        prefs.edit().putString(KEY_CURRENCY, clean).apply()
+        _currency.value = clean
+    }
+    fun setBusinessName(value: String) {
+        val clean = value.trim()
+        prefs.edit().putString(KEY_BUSINESS_NAME, clean).apply()
+        _businessName.value = clean
+    }
+    fun setSpeechLocale(value: String) {
+        prefs.edit().putString(KEY_SPEECH_LOCALE, value).apply()
+        _speechLocale.value = value
+    }
+    fun setConfigured(value: Boolean) {
+        prefs.edit().putBoolean(KEY_CONFIGURED, value).apply()
+        _configured.value = value
+    }
+    companion object {
+        private const val KEY_CURRENCY = "currency"
+        private const val KEY_BUSINESS_NAME = "business_name"
+        private const val KEY_SPEECH_LOCALE = "speech_locale"
+        private const val KEY_CONFIGURED = "store_configured"
+    }
+}
 
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences("voice_ledger_prefs", Context.MODE_PRIVATE)
