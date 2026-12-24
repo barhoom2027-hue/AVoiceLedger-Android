@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -49,6 +52,8 @@ import com.example.ui.screens.CustomerDetailScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.VoiceLedgerTheme
 import java.io.File
+import com.google.firebase.auth.FirebaseAuth
+import android.content.Context
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LedgerViewModel by viewModels()
@@ -57,9 +62,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            VoiceLedgerTheme {
+            val prefs = getSharedPreferences("voiceledger_ui", Context.MODE_PRIVATE)
+            var darkMode by mutableStateOf(prefs.getBoolean("dark_mode", false))
+            VoiceLedgerTheme(darkTheme = darkMode) {
                 EmailAuthGate {
-                    VoiceLedgerApp(viewModel = viewModel)
+                    VoiceLedgerApp(viewModel = viewModel, darkMode = darkMode, onDarkModeChange = { enabled -> darkMode = enabled; prefs.edit().putBoolean("dark_mode", enabled).apply() })
                 }
             }
         }
@@ -67,8 +74,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
+private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
+    var showExitDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val businessName by viewModel.businessName.collectAsStateWithLifecycle()
@@ -159,6 +167,20 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
             }
         }
     }
+
+    BackHandler(enabled = true) {
+        when {
+            showVoiceSheet -> viewModel.dismissVoiceCapture()
+            activeDraft != null -> viewModel.dismissDraft()
+            showExportSheet -> viewModel.dismissExportSheet()
+            showSettingsSheet -> viewModel.dismissSettings()
+            showNewCustomerDialog -> viewModel.dismissNewCustomerDialog()
+            editingCustomer != null -> viewModel.dismissEditCustomerDialog()
+            selectedCustomer != null -> viewModel.closeCustomer()
+            else -> showExitDialog = true
+        }
+    }
+    if (showExitDialog) AlertDialog(onDismissRequest = { showExitDialog = false }, title = { Text("تأكيد الخروج") }, text = { Text("هل تريد الخروج من تطبيق الدفتر الصوتي؟") }, confirmButton = { TextButton(onClick = { (context as? ComponentActivity)?.finish() }) { Text("خروج") } }, dismissButton = { TextButton(onClick = { showExitDialog = false }) { Text("إلغاء") } })
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -324,6 +346,10 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel) {
             onChooseBackupFolder = { backupFolderLauncher.launch(null) },
             onAutomaticBackupChange = viewModel::setAutomaticBackup,
             onSave = viewModel::saveSettings,
+            darkMode = darkMode,
+            onDarkModeChange = onDarkModeChange,
+            onSignOut = { FirebaseAuth.getInstance().signOut() },
+            onResetPassword = { FirebaseAuth.getInstance().currentUser?.email?.let { FirebaseAuth.getInstance().sendPasswordResetEmail(it) } },
             onDismiss = viewModel::dismissSettings,
         )
     }
