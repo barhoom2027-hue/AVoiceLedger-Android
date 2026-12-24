@@ -35,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.auth.PhoneAuthGate
+import com.example.auth.EmailAuthGate
 import com.example.data.ExportFormat
 import com.example.export.ExportManager
 import com.example.ui.LedgerViewModel
@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             VoiceLedgerTheme {
-                PhoneAuthGate {
+                EmailAuthGate {
                     VoiceLedgerApp(viewModel = viewModel)
                 }
             }
