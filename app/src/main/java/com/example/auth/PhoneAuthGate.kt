@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
@@ -120,7 +121,7 @@ fun PhoneAuthGate(content: @Composable () -> Unit) {
                                     }
                             }
 
-                            override fun onVerificationFailed(exception: Exception) {
+                            override fun onVerificationFailed(exception: FirebaseException) {
                                 busy = false
                                 message = exception.localizedMessage ?: "تعذر إرسال رمز التحقق."
                             }
