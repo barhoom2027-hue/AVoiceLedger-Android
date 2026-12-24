@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -342,6 +343,10 @@ fun SettingsSheet(
     onChooseBackupFolder: () -> Unit,
     onAutomaticBackupChange: (Boolean) -> Unit,
     onSave: (currency: String, businessName: String, locale: String, schedule: String) -> Unit,
+    darkMode: Boolean = false,
+    onDarkModeChange: (Boolean) -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onResetPassword: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -388,6 +393,16 @@ fun SettingsSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("المظهر", style = MaterialTheme.typography.titleMedium)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !darkMode, onClick = { onDarkModeChange(false) }, label = { Text("الوضع النهاري") })
+                FilterChip(selected = darkMode, onClick = { onDarkModeChange(true) }, label = { Text("الوضع الليلي") })
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("الحساب", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onResetPassword, modifier = Modifier.fillMaxWidth()) { Text("تغيير / استعادة كلمة المرور عبر البريد") }
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = businessName,
