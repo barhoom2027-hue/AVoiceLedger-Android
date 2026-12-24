@@ -330,11 +330,20 @@ fun VoiceCaptureSheet(
                             }
                         }
                         is SpeechUiState.Success -> {
-                            Text(
-                                text = "تم الالتقاط، جارٍ التحليل...",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Text(
+                                    text = "يرجى الانتظار يتم تحليل البيانات الصوتية",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
