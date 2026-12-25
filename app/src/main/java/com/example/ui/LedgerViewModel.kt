@@ -171,6 +171,23 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
     init {
+        // Restore unfinished recordings after process/app restart.
+        val queueDir = File(application.filesDir, "voice_transcription_queue")
+        queueDir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("m4a", ignoreCase = true) }
+            ?.sortedBy { it.lastModified() }
+            ?.forEach { file ->
+                val id = file.name.removePrefix("voice-").removeSuffix(".m4a")
+                transcriptionFiles[id] = file
+                _transcriptionTasks.update { tasks ->
+                    if (tasks.any { it.id == id }) tasks else tasks + AudioTranscriptionTask(
+                        id = id,
+                        fileName = file.name,
+                        status = AudioTranscriptionStatus.READY,
+                    )
+                }
+            }
+
         if (!preferences.configured.value) {
             _showSettingsSheet.value = true
         } else {
