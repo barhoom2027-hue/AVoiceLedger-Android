@@ -10,6 +10,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
+    @Query("SELECT * FROM suppliers ORDER BY updatedAt DESC, name ASC")
+    fun observeAllSuppliers(): Flow<List<SupplierEntity>>
+    @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
+    suspend fun getSupplierById(supplierId: Long): SupplierEntity?
+    @Query("SELECT * FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
+    suspend fun findSupplierByExactName(name: String): SupplierEntity?
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSupplier(supplier: SupplierEntity): Long
+    @Update
+    suspend fun updateSupplier(supplier: SupplierEntity)
+    @Delete
+    suspend fun deleteSupplier(supplier: SupplierEntity)
+
     @Query("SELECT * FROM customers ORDER BY updatedAt DESC")
     fun observeAllCustomers(): Flow<List<CustomerEntity>>
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
