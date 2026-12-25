@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.MediaPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -52,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,8 @@ fun VoiceCaptureSheet(
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
     onStartTranscription: (String?) -> Unit,
+    onGetAudioPath: (String) -> String?,
+    onDeleteTranscription: (String) -> Unit,
     onSubmitTranscript: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -91,6 +95,15 @@ fun VoiceCaptureSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var typedTranscript by remember { mutableStateOf("") }
     var permissionDenied by remember { mutableStateOf(false) }
+    var playingTaskId by remember { mutableStateOf<String?>(null) }
+    val previewPlayer = remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewPlayer.value?.release()
+            previewPlayer.value = null
+        }
+    }
 
     val hasMicPermission = remember {
         mutableStateOf(
@@ -409,6 +422,62 @@ fun VoiceCaptureSheet(
                                                 AudioTranscriptionStatus.READY -> MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                         )
+                                    }
+                                    val audioPath = if (
+                                        task.status == AudioTranscriptionStatus.READY ||
+                                        task.status == AudioTranscriptionStatus.FAILED
+                                    ) onGetAudioPath(task.id) else null
+                                    if (audioPath != null || task.status != AudioTranscriptionStatus.PROCESSING) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            if (audioPath != null) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (playingTaskId == task.id) {
+                                                            previewPlayer.value?.release()
+                                                            previewPlayer.value = null
+                                                            playingTaskId = null
+                                                        } else {
+                                                            previewPlayer.value?.release()
+                                                            previewPlayer.value = null
+                                                            try {
+                                                                val player = MediaPlayer()
+                                                                player.setDataSource(audioPath)
+                                                                player.setOnCompletionListener {
+                                                                    it.release()
+                                                                    previewPlayer.value = null
+                                                                    playingTaskId = null
+                                                                }
+                                                                player.prepare()
+                                                                player.start()
+                                                                previewPlayer.value = player
+                                                                playingTaskId = task.id
+                                                            } catch (_: Exception) {
+                                                                previewPlayer.value?.release()
+                                                                previewPlayer.value = null
+                                                                playingTaskId = null
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Text(if (playingTaskId == task.id) "إيقاف الاستماع" else "استماع قبل التحويل")
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (playingTaskId == task.id) {
+                                                        previewPlayer.value?.release()
+                                                        previewPlayer.value = null
+                                                        playingTaskId = null
+                                                    }
+                                                    onDeleteTranscription(task.id)
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("حذف التسجيل") }
+                                        }
                                     }
                                     if (task.status == AudioTranscriptionStatus.PROCESSING) {
                                         LinearProgressIndicator(
