@@ -18,6 +18,7 @@ import okio.Buffer
 import okio.buffer
 import okio.BufferedSink
 import okio.ForwardingSink
+import okio.buffer
 import okhttp3.RequestBody
 
 data class AiTransactionResult(
