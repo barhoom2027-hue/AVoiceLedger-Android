@@ -320,6 +320,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         speechController.publishAudioReady()
     }
 
+    fun getTranscriptionAudioPath(taskId: String): String? {
+        val file = transcriptionFiles[taskId] ?: return null
+        return file.takeIf { it.exists() && it.isFile }?.absolutePath
+    }
+
+    fun deleteTranscriptionTask(taskId: String) {
+        val task = _transcriptionTasks.value.firstOrNull { it.id == taskId } ?: return
+        if (task.status == AudioTranscriptionStatus.PROCESSING) {
+            _events.tryEmit(UiEvent.ShowMessage("لا يمكن حذف تسجيل أثناء معالجته. انتظر انتهاء التحويل."))
+            return
+        }
+        transcriptionFiles.remove(taskId)?.delete()
+        _transcriptionTasks.update { tasks -> tasks.filterNot { it.id == taskId } }
+        _events.tryEmit(UiEvent.ShowMessage("تم حذف التسجيل وبياناته"))
+    }
+
     fun startAudioTranscription(taskId: String? = null) {
         val candidates = _transcriptionTasks.value.filter { task ->
             taskId?.let { task.id == it && task.status == AudioTranscriptionStatus.FAILED }
