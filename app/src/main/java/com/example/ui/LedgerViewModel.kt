@@ -283,6 +283,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _transcriptionStatus.value = "جارٍ رفع التسجيل..."
         VoiceConversionNotifier.showProgress(getApplication(), 0, "جارٍ تجهيز التسجيل الصوتي")
         viewModelScope.launch {
+            var completed = false
             try {
                 val result = withContext(Dispatchers.IO) {
                     VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name }) { percent ->
@@ -297,12 +298,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     val message = "لم يستخرج الذكاء الاصطناعي نصاً من التسجيل. حاول التحدث بوضوح وبجملة أقصر."
                     speechController.publishError(message)
                     _transcriptionStatus.value = message
+                    _audioReady.value = true
                     VoiceConversionNotifier.showFinished(getApplication(), false, message)
                 } else {
                     _transcriptionProgress.value = 100
                     _transcriptionStatus.value = "اكتمل تحويل الصوت إلى نص"
                     VoiceConversionNotifier.showFinished(getApplication(), true, "اكتمل تحويل الصوت إلى نص")
                     speechController.publishTranscript(result.transcript)
+                    completed = true
                 }
             } catch (error: Exception) {
                 val message = "تعذر تحويل التسجيل بالذكاء الاصطناعي: " +
@@ -310,10 +313,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     ". تحقق من الإنترنت وخدمة VoiceLedger AI."
                 speechController.publishError(message)
                 _transcriptionStatus.value = message
+                _audioReady.value = true
                 VoiceConversionNotifier.showFinished(getApplication(), false, message)
             } finally {
-                audioFile.delete()
-                pendingAudioFile = null
+                if (completed) {
+                    audioFile.delete()
+                    pendingAudioFile = null
+                    _audioReady.value = false
+                }
                 _isTranscribing.value = false
             }
         }
