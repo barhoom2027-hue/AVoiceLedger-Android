@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 sealed interface SpeechUiState {
     data object Idle : SpeechUiState
     data object Starting : SpeechUiState
+    data object AudioReady : SpeechUiState
     data class Listening(val partialText: String = "", val rmsDb: Float = 0f) : SpeechUiState
     data class Success(val finalText: String) : SpeechUiState
     data class Error(val message: String, val serviceUnavailable: Boolean = false) : SpeechUiState
@@ -83,6 +84,8 @@ class ArabicSpeechController(private val context: Context) {
         outputFile?.delete()
         outputFile = null
     }
+
+    fun publishAudioReady() { _state.value = SpeechUiState.AudioReady }
 
     fun publishTranscript(text: String) { _state.value = SpeechUiState.Success(text) }
 
