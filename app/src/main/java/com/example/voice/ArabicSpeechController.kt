@@ -79,6 +79,7 @@ class ArabicSpeechController(private val context: Context) {
                         else -> "حدث خطأ أثناء التعرف الصوتي (رمز $error). يمكنك الكتابة المباشرة بالأسفل."
                     }
                     _state.value = SpeechUiState.Error(message = message)
+                    releaseRecognizer()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -89,6 +90,7 @@ class ArabicSpeechController(private val context: Context) {
                     } else {
                         _state.value = SpeechUiState.Error("لم يتم التقاط نص مفهوم. حاول مرة أخرى.")
                     }
+                    releaseRecognizer()
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -119,11 +121,24 @@ class ArabicSpeechController(private val context: Context) {
         }
     }
 
-    fun stop() {
-        runCatching { recognizer?.stopListening() }
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
+    // Request final recognition results without cancelling the active session.
+    fun stopListening() {
+        val active = recognizer ?: return
+        runCatching { active.stopListening() }.onFailure {
+            _state.value = SpeechUiState.Error("تعذر إنهاء التسجيل الصوتي. حاول مرة أخرى.")
+            releaseRecognizer()
+        }
+    }
+
+    private fun releaseRecognizer() {
+        val active = recognizer ?: return
         recognizer = null
+        runCatching { active.cancel() }
+        runCatching { active.destroy() }
+    }
+
+    fun stop() {
+        releaseRecognizer()
     }
 
     fun reset() {
