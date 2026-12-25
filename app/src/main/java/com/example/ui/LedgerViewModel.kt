@@ -253,7 +253,28 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopSpeechListening() {
-        speechController.stopListening()
+        val audioFile = speechController.stopRecording() ?: return
+        viewModelScope.launch {
+            _events.tryEmit(UiEvent.ShowMessage("جارٍ إرسال التسجيل إلى الذكاء الاصطناعي لتحويله إلى نص..."))
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name })
+                }
+                if (result.transcript.isBlank()) {
+                    speechController.publishError("لم يستخرج الذكاء الاصطناعي نصاً من التسجيل. حاول التحدث بوضوح وبجملة أقصر.")
+                } else {
+                    speechController.publishTranscript(result.transcript)
+                }
+            } catch (error: Exception) {
+                speechController.publishError(
+                    "تعذر تحويل التسجيل بالذكاء الاصطناعي: " +
+                        (error.localizedMessage ?: error.javaClass.simpleName).take(180) +
+                        ". تحقق من الإنترنت وخدمة VoiceLedger AI."
+                )
+            } finally {
+                audioFile.delete()
+            }
+        }
     }
 
     fun processTranscriptForApproval(rawText: String) {
