@@ -55,6 +55,9 @@ jobs:
       - name: Verify debug signing key
         run: keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
+      - name: Run debug unit tests
+        run: bash ./gradlew --no-daemon testDebugUnitTest
+
       - name: Build debug APK
         run: bash ./gradlew --no-daemon assembleDebug
 
