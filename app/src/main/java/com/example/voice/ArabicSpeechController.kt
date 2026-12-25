@@ -84,6 +84,10 @@ class ArabicSpeechController(private val context: Context) {
         outputFile = null
     }
 
+    fun publishTranscript(text: String) { _state.value = SpeechUiState.Success(text) }
+
+    fun publishError(message: String) { _state.value = SpeechUiState.Error(message) }
+
     fun stop() { releaseRecorder() }
 
     fun reset() {
