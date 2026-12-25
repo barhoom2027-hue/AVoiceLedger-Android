@@ -65,7 +65,7 @@ object VoiceLedgerAiClient {
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("audio", audioFile.name, audioBody)
             .addFormDataPart("transcript", "")
-            .addFormDataPart("customers", JSONArray(customers).toString())
+            .addFormDataPart("customers", customers.joinToString("،"))
             .build()
         return execute(Request.Builder().url(ENDPOINT).post(multipart).build(), "")
     }
