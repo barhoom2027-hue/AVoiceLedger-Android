@@ -424,15 +424,16 @@ fun VoiceCaptureSheet(
                                             modifier = Modifier.fillMaxWidth(),
                                         ) { Text("إعادة محاولة هذا التسجيل") }
                                     }
-                                    if (task.status == AudioTranscriptionStatus.COMPLETED && !task.transcript.isNullOrBlank()) {
+                                    val completedTranscript = task.transcript
+                                    if (task.status == AudioTranscriptionStatus.COMPLETED && !completedTranscript.isNullOrBlank()) {
                                         Text(
-                                            task.transcript,
+                                            completedTranscript,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 4,
                                         )
                                         Button(
-                                            onClick = { onSubmitTranscript(task.transcript) },
+                                            onClick = { onSubmitTranscript(completedTranscript) },
                                             modifier = Modifier.fillMaxWidth(),
                                         ) { Text("مراجعة النص وإدخاله في السجل") }
                                     }
