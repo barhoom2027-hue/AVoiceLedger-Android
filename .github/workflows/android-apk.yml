@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -7,7 +6,7 @@ on:
     branches: [main, master]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -31,25 +30,37 @@ jobs:
       - name: Install Android platform
         run: sdkmanager "platforms;android-36"
 
-      - name: Generate Debug Keystore
+      # Use the same debug certificate on every build. This prevents
+      # Android's INSTALL_FAILED_UPDATE_INCOMPATIBLE error between builds.
+      - name: Restore stable debug signing key
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          base64 --decode .github/voiceledger-debug.keystore.b64 > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
       - name: Build debug APK
         run: bash ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
+      # GitHub Actions artifacts are ZIP archives; keep this for CI history.
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VoiceLedger-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Publish the APK itself as a direct .apk release asset.
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: VoiceLedger Latest APK
+          body: |
+            Latest VoiceLedger Android debug build.
+            Download VoiceLedger.apk directly; do not extract it as a ZIP.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
