@@ -94,10 +94,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     val backupFolderUri by viewModel.backupFolderUri.collectAsStateWithLifecycle()
     val automaticBackupEnabled by viewModel.automaticBackupEnabled.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
-    val audioReady by viewModel.audioReady.collectAsStateWithLifecycle()
-    val isTranscribing by viewModel.isTranscribing.collectAsStateWithLifecycle()
-    val transcriptionProgress by viewModel.transcriptionProgress.collectAsStateWithLifecycle()
-    val transcriptionStatus by viewModel.transcriptionStatus.collectAsStateWithLifecycle()
+    val transcriptionTasks by viewModel.transcriptionTasks.collectAsStateWithLifecycle()
     val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
@@ -310,10 +307,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         VoiceCaptureSheet(
             targetCustomer = voiceTargetCustomer,
             speechState = speechState,
-            audioReady = audioReady,
-            isTranscribing = isTranscribing,
-            transcriptionProgress = transcriptionProgress,
-            transcriptionStatus = transcriptionStatus,
+            transcriptionTasks = transcriptionTasks,
             onStartListening = viewModel::startSpeechListening,
             onStopListening = viewModel::stopSpeechListening,
             onStartTranscription = viewModel::startAudioTranscription,
