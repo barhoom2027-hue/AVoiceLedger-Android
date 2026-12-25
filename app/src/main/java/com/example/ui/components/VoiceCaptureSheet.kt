@@ -387,7 +387,7 @@ fun VoiceCaptureSheet(
                         ) {
                             Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isTranscribing) "جارٍ التحويل..." else "بدء التحليل الصوتي إلى نص")
+                            Text(if (isTranscribing) "جارٍ التحويل..." else if (transcriptionStatus.contains("تعذر") || transcriptionStatus.contains("لم يستخرج")) "إعادة المحاولة" else "بدء التحليل الصوتي إلى نص")
                         }
                     }
                 }
