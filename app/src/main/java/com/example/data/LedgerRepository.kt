@@ -83,6 +83,32 @@ class LedgerRepository(private val dao: LedgerDao) {
     val allCustomers: Flow<List<CustomerEntity>> = dao.observeAllCustomers()
     val allTransactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
     val exportHistory: Flow<List<ExportHistoryEntity>> = dao.observeExportHistory()
+    val allSuppliers: Flow<List<SupplierEntity>> = dao.observeAllSuppliers()
+    val currencyRates: Flow<List<CurrencyRateEntity>> = dao.observeCurrencyRates()
+
+    suspend fun createSupplier(name: String, phone: String, address: String, notes: String): Long {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "اسم المورد مطلوب" }
+        require(dao.findSupplierByExactName(clean) == null) { "المورد مسجل مسبقاً" }
+        val now = System.currentTimeMillis()
+        return dao.insertSupplier(SupplierEntity(name = clean, phone = phone.trim(), address = address.trim(), notes = notes.trim(), createdAt = now, updatedAt = now))
+    }
+
+    suspend fun updateSupplier(supplier: SupplierEntity, name: String, phone: String, address: String, notes: String) {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "اسم المورد مطلوب" }
+        val duplicate = dao.findSupplierByExactName(clean)
+        require(duplicate == null || duplicate.id == supplier.id) { "يوجد مورد آخر بالاسم نفسه" }
+        dao.updateSupplier(supplier.copy(name = clean, phone = phone.trim(), address = address.trim(), notes = notes.trim(), updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteSupplier(supplier: SupplierEntity) = dao.deleteSupplier(supplier)
+
+    suspend fun saveCurrencyRate(from: String, to: String, rate: Double) {
+        require(from != to) { "اختر عملتين مختلفتين" }
+        require(rate > 0.0 && rate.isFinite()) { "سعر الصرف يجب أن يكون أكبر من صفر" }
+        dao.saveCurrencyRate(CurrencyRateEntity(fromCurrency = from.uppercase(), toCurrency = to.uppercase(), rate = rate))
+    }
 
     val customerSummaries: Flow<List<CustomerSummary>> = combine(
         dao.observeAllCustomers(),
