@@ -1,12 +1,9 @@
 package com.example.voice
 
 import android.content.Context
-import android.content.Intent
+import android.media.MediaRecorder
 import android.os.Build
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,160 +17,74 @@ sealed interface SpeechUiState {
 }
 
 class ArabicSpeechController(private val context: Context) {
-    private var recognizer: SpeechRecognizer? = null
-    private var usingOnDeviceRecognizer = false
-    private var attemptedOfflineFallback = false
-    private var activeLanguageTag = "ar"
-
+    private var recorder: MediaRecorder? = null
+    private var outputFile: File? = null
     private val _state = MutableStateFlow<SpeechUiState>(SpeechUiState.Idle)
     val state: StateFlow<SpeechUiState> = _state.asStateFlow()
 
-    val isAvailable: Boolean
-        get() = SpeechRecognizer.isRecognitionAvailable(context)
-
-    private fun hasOnDeviceRecognizer(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-
     fun startListening(languageTag: String = "ar") {
         stop()
-        activeLanguageTag = languageTag.ifBlank { "ar" }
-        attemptedOfflineFallback = false
-
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            _state.value = SpeechUiState.Error(
-                message = "لا توجد خدمة تعرّف صوتي مثبتة أو مفعّلة على الهاتف. فعّل تطبيق Google أو خدمة Speech Services by Google، ثم أعد المحاولة. ويمكنك كتابة العملية يدوياً.",
-                serviceUnavailable = true,
-            )
-            return
-        }
-        startRecognizer(onDevice = false)
-    }
-
-    private fun startRecognizer(onDevice: Boolean) {
         _state.value = SpeechUiState.Starting
         try {
-            val sr = if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(context)
+            val file = File(context.cacheDir, "voiceledger-" + System.currentTimeMillis() + ".m4a")
+            val mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
             }
-            recognizer = sr
-            usingOnDeviceRecognizer = onDevice
-
-            sr.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    _state.value = SpeechUiState.Listening()
-                }
-
-                override fun onBeginningOfSpeech() {
-                    if (_state.value !is SpeechUiState.Listening) {
-                        _state.value = SpeechUiState.Listening()
-                    }
-                }
-
-                override fun onRmsChanged(rmsdB: Float) {
-                    val current = _state.value
-                    if (current is SpeechUiState.Listening) {
-                        _state.value = current.copy(rmsDb = rmsdB.coerceIn(0f, 12f))
-                    }
-                }
-
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-
-                override fun onError(error: Int) {
-                    if ((error == SpeechRecognizer.ERROR_NETWORK ||
-                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) &&
-                        !usingOnDeviceRecognizer && !attemptedOfflineFallback && hasOnDeviceRecognizer()
-                    ) {
-                        attemptedOfflineFallback = true
-                        releaseRecognizer()
-                        startRecognizer(onDevice = true)
-                        return
-                    }
-
-                    val message = when (error) {
-                        SpeechRecognizer.ERROR_AUDIO -> "تعذر التقاط الصوت من الميكروفون. تحقق من إذن الميكروفون."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "إذن الميكروفون غير ممنوح. اسمح للتطبيق باستخدام الميكروفون من إعدادات الهاتف."
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (usingOnDeviceRecognizer) {
-                            "تعذر التعرف دون إنترنت: لا توجد حزمة عربية محلية متاحة لمحرك الصوت. اتصل بالإنترنت أو ثبّت حزمة العربية لخدمة التعرف الصوتي في الهاتف."
-                        } else {
-                            "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت، ثم حدّث تطبيق Google وخدمة Speech Services by Google."
-                        }
-                        SpeechRecognizer.ERROR_NO_MATCH -> "لم يتعرف محرك الهاتف على الكلمات. تحدث بجملة أقصر وبصوت واضح، أو اختر العربية العامة من إعدادات التطبيق."
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم يُسمع كلام. اضغط الميكروفون ثم ابدأ التحدث."
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة. انتظر لحظة ثم أعد المحاولة."
-                        SpeechRecognizer.ERROR_CLIENT -> "توقفت جلسة التعرف الصوتي. أعد المحاولة."
-                        else -> "حدث خطأ في التعرف الصوتي (رمز $error). يمكنك كتابة العملية يدوياً."
-                    }
-                    _state.value = SpeechUiState.Error(message, serviceUnavailable = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
-                    releaseRecognizer()
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val best = matches?.firstOrNull()?.trim().orEmpty()
-                    if (best.isNotEmpty()) {
-                        _state.value = SpeechUiState.Success(best)
-                    } else {
-                        _state.value = SpeechUiState.Error("لم يتم التقاط نص مفهوم. حاول مرة أخرى.")
-                    }
-                    releaseRecognizer()
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val partial = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()?.trim().orEmpty()
-                    if (partial.isNotEmpty()) {
-                        val rms = (_state.value as? SpeechUiState.Listening)?.rmsDb ?: 0f
-                        _state.value = SpeechUiState.Listening(partial, rms)
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, activeLanguageTag)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, activeLanguageTag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDevice)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+            mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            mediaRecorder.setAudioEncodingBitRate(128000)
+            mediaRecorder.setAudioSamplingRate(44100)
+            mediaRecorder.setMaxDuration(60000)
+            mediaRecorder.setOutputFile(file.absolutePath)
+            mediaRecorder.setOnErrorListener { _, what, extra ->
+                _state.value = SpeechUiState.Error("حدث خطأ أثناء تسجيل الصوت (رمز " + what + "/" + extra + ").")
+                releaseRecorder()
             }
-            sr.startListening(intent)
-        } catch (e: Exception) {
-            releaseRecognizer()
-            _state.value = SpeechUiState.Error(
-                message = "تعذر تشغيل محرك التعرف الصوتي. تحقق من تثبيت خدمة التعرف الصوتي وتحديثها.",
-                serviceUnavailable = true,
-            )
+            mediaRecorder.prepare()
+            mediaRecorder.start()
+            recorder = mediaRecorder
+            outputFile = file
+            _state.value = SpeechUiState.Listening()
+        } catch (_: Exception) {
+            releaseRecorder()
+            _state.value = SpeechUiState.Error("تعذر بدء تسجيل الصوت. تحقق من إذن الميكروفون وإغلاق أي تطبيق يستخدمه.", true)
         }
     }
 
-    fun stopListening() {
-        val active = recognizer ?: return
-        runCatching { active.stopListening() }.onFailure {
-            _state.value = SpeechUiState.Error("تعذر إنهاء التسجيل الصوتي. حاول مرة أخرى.")
-            releaseRecognizer()
+    fun stopRecording(): File? {
+        val active = recorder ?: return null
+        val file = outputFile
+        return try {
+            active.stop()
+            active.reset()
+            active.release()
+            recorder = null
+            outputFile = null
+            if (file != null && file.exists() && file.length() > 1000L) file else {
+                file?.delete()
+                _state.value = SpeechUiState.Error("التسجيل قصير جداً أو لم يتم التقاط صوت. حاول مرة أخرى.")
+                null
+            }
+        } catch (_: Exception) {
+            releaseRecorder()
+            file?.delete()
+            _state.value = SpeechUiState.Error("تعذر إنهاء التسجيل الصوتي. أعد المحاولة.")
+            null
         }
     }
 
-    private fun releaseRecognizer() {
-        val active = recognizer ?: return
-        recognizer = null
-        runCatching { active.cancel() }
-        runCatching { active.destroy() }
+    private fun releaseRecorder() {
+        val active = recorder ?: return
+        recorder = null
+        runCatching { active.reset() }
+        runCatching { active.release() }
+        outputFile?.delete()
+        outputFile = null
     }
 
-    fun stop() {
-        releaseRecognizer()
-    }
+    fun stop() { releaseRecorder() }
 
     fun reset() {
         stop()
