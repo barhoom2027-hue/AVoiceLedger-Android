@@ -14,6 +14,10 @@ import okhttp3.MultipartBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.concurrent.TimeUnit
+import okio.Buffer
+import okio.BufferedSink
+import okio.ForwardingSink
+import okhttp3.RequestBody
 
 data class AiTransactionResult(
     val transcript: String,
@@ -57,7 +61,7 @@ object VoiceLedgerAiClient {
             .callTimeout(120, TimeUnit.SECONDS).build()
     }
 
-    fun transcribeAudio(audioFile: File, customers: List<String>): AiTransactionResult {
+    fun transcribeAudio(audioFile: File, customers: List<String>, onUploadProgress: (Int) -> Unit = {}): AiTransactionResult {
         require(audioFile.exists() && audioFile.length() in 1001..(12L * 1024 * 1024)) {
             "ملف التسجيل غير موجود أو حجمه غير صالح"
         }
@@ -67,13 +71,37 @@ object VoiceLedgerAiClient {
             .addFormDataPart("transcript", "")
             .addFormDataPart("customers", customers.joinToString("،"))
             .build()
-        return execute(Request.Builder().url(ENDPOINT).post(multipart).build(), "")
+        val progressBody = ProgressRequestBody(multipart) { percent -> onUploadProgress((percent * 0.9).toInt()) }
+        return execute(Request.Builder().url(ENDPOINT).post(progressBody).build(), "")
     }
 
     fun analyze(transcript: String, customers: List<String>): AiTransactionResult {
         val body = JSONObject().put("transcript", transcript).put("customers", JSONArray(customers))
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         return execute(Request.Builder().url(ENDPOINT).post(body).build(), transcript)
+    }
+
+
+    private class ProgressRequestBody(
+        private val delegate: RequestBody,
+        private val onProgress: (Int) -> Unit,
+    ) : RequestBody() {
+        override fun contentType() = delegate.contentType()
+        override fun contentLength() = delegate.contentLength()
+        override fun writeTo(sink: BufferedSink) {
+            val total = contentLength()
+            var written = 0L
+            val countingSink = object : ForwardingSink(sink) {
+                override fun write(source: Buffer, byteCount: Long) {
+                    super.write(source, byteCount)
+                    written += byteCount
+                    if (total > 0L) onProgress(((written * 100L) / total).toInt().coerceIn(0, 100))
+                }
+            }
+            val buffered = countingSink.buffer()
+            delegate.writeTo(buffered)
+            buffered.flush()
+        }
     }
 
     private fun execute(request: Request, fallbackTranscript: String): AiTransactionResult {
