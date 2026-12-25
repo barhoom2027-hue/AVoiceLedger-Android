@@ -15,6 +15,7 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.concurrent.TimeUnit
 import okio.Buffer
+import okio.buffer
 import okio.BufferedSink
 import okio.ForwardingSink
 import okhttp3.RequestBody
