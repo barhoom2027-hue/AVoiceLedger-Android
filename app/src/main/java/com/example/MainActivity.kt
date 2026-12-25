@@ -1,6 +1,11 @@
 package com.example
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -61,6 +66,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2041)
+        }
         setContent {
             val prefs = getSharedPreferences("voiceledger_ui", Context.MODE_PRIVATE)
             var darkMode by mutableStateOf(prefs.getBoolean("dark_mode", false))
@@ -86,6 +94,10 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     val backupFolderUri by viewModel.backupFolderUri.collectAsStateWithLifecycle()
     val automaticBackupEnabled by viewModel.automaticBackupEnabled.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+    val audioReady by viewModel.audioReady.collectAsStateWithLifecycle()
+    val isTranscribing by viewModel.isTranscribing.collectAsStateWithLifecycle()
+    val transcriptionProgress by viewModel.transcriptionProgress.collectAsStateWithLifecycle()
+    val transcriptionStatus by viewModel.transcriptionStatus.collectAsStateWithLifecycle()
     val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
@@ -298,8 +310,13 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         VoiceCaptureSheet(
             targetCustomer = voiceTargetCustomer,
             speechState = speechState,
+            audioReady = audioReady,
+            isTranscribing = isTranscribing,
+            transcriptionProgress = transcriptionProgress,
+            transcriptionStatus = transcriptionStatus,
             onStartListening = viewModel::startSpeechListening,
             onStopListening = viewModel::stopSpeechListening,
+            onStartTranscription = viewModel::startAudioTranscription,
             onSubmitTranscript = viewModel::processTranscriptForApproval,
             onDismiss = viewModel::dismissVoiceCapture,
         )
