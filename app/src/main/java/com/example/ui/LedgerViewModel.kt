@@ -253,7 +253,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopSpeechListening() {
-        speechController.stop()
+        speechController.stopListening()
     }
 
     fun processTranscriptForApproval(rawText: String) {
