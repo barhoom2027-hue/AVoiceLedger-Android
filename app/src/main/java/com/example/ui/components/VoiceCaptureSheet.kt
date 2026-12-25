@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.CustomerEntity
 import com.example.ui.theme.LedgerTheme
+import com.example.ui.AudioTranscriptionTask
+import com.example.ui.AudioTranscriptionStatus
 import com.example.voice.SpeechUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,13 +80,10 @@ import com.example.voice.SpeechUiState
 fun VoiceCaptureSheet(
     targetCustomer: CustomerEntity?,
     speechState: SpeechUiState,
-    audioReady: Boolean,
-    isTranscribing: Boolean,
-    transcriptionProgress: Int,
-    transcriptionStatus: String,
+    transcriptionTasks: List<AudioTranscriptionTask>,
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
-    onStartTranscription: () -> Unit,
+    onStartTranscription: (String?) -> Unit,
     onSubmitTranscript: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -359,35 +358,86 @@ fun VoiceCaptureSheet(
             }
 
 
-            if (audioReady || isTranscribing) {
+            if (transcriptionTasks.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
+                val readyCount = transcriptionTasks.count { it.status == AudioTranscriptionStatus.READY }
+                val processingCount = transcriptionTasks.count { it.status == AudioTranscriptionStatus.PROCESSING }
+                val completedCount = transcriptionTasks.count { it.status == AudioTranscriptionStatus.COMPLETED }
+                val failedCount = transcriptionTasks.count { it.status == AudioTranscriptionStatus.FAILED }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("الأصوات المرسلة لتحويلها", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("قائمة تحويل التسجيلات", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            text = if (isTranscribing) transcriptionStatus else "تسجيل صوتي جاهز للتحويل",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "جاهز: $readyCount  •  قيد المعالجة: $processingCount  •  مكتمل: $completedCount  •  فشل: $failedCount",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (isTranscribing) {
-                            LinearProgressIndicator(
-                                progress = transcriptionProgress / 100f,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text("$transcriptionProgress% من رفع التسجيل — بعدها يبدأ تحليل Gemini", style = MaterialTheme.typography.labelSmall)
+                        if (readyCount > 0) {
+                            Button(
+                                onClick = { onStartTranscription(null) },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بدء تحويل كل الملفات الجاهزة ($readyCount)")
+                            }
                         }
-                        Button(
-                            onClick = onStartTranscription,
-                            enabled = audioReady && !isTranscribing,
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                        ) {
-                            Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isTranscribing) "جارٍ التحويل..." else if (transcriptionStatus.contains("تعذر") || transcriptionStatus.contains("لم يستخرج")) "إعادة المحاولة" else "بدء التحليل الصوتي إلى نص")
+                        transcriptionTasks.asReversed().forEach { task ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(task.fileName.take(24), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(
+                                            task.status.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = when (task.status) {
+                                                AudioTranscriptionStatus.COMPLETED -> LedgerTheme.financial.credit
+                                                AudioTranscriptionStatus.FAILED -> LedgerTheme.financial.debit
+                                                AudioTranscriptionStatus.PROCESSING -> MaterialTheme.colorScheme.primary
+                                                AudioTranscriptionStatus.READY -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                    if (task.status == AudioTranscriptionStatus.PROCESSING) {
+                                        LinearProgressIndicator(
+                                            progress = { task.progress / 100f },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Text("رفع التسجيل: ${task.progress}%", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    if (task.status == AudioTranscriptionStatus.FAILED) {
+                                        Text(task.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LedgerTheme.financial.debit)
+                                        OutlinedButton(
+                                            onClick = { onStartTranscription(task.id) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("إعادة محاولة هذا التسجيل") }
+                                    }
+                                    if (task.status == AudioTranscriptionStatus.COMPLETED && !task.transcript.isNullOrBlank()) {
+                                        Text(
+                                            task.transcript,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 4,
+                                        )
+                                        Button(
+                                            onClick = { onSubmitTranscript(task.transcript) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("مراجعة النص وإدخاله في السجل") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
