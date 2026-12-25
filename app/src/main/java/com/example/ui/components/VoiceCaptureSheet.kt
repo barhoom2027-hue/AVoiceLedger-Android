@@ -44,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -77,8 +78,13 @@ import com.example.voice.SpeechUiState
 fun VoiceCaptureSheet(
     targetCustomer: CustomerEntity?,
     speechState: SpeechUiState,
+    audioReady: Boolean,
+    isTranscribing: Boolean,
+    transcriptionProgress: Int,
+    transcriptionStatus: String,
     onStartListening: () -> Unit,
     onStopListening: () -> Unit,
+    onStartTranscription: () -> Unit,
     onSubmitTranscript: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -329,6 +335,9 @@ fun VoiceCaptureSheet(
                                 }
                             }
                         }
+                        SpeechUiState.AudioReady -> {
+                            Text("تم حفظ التسجيل مؤقتاً. ابدأ التحويل عندما تكون جاهزاً.", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                        }
                         is SpeechUiState.Success -> {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -344,6 +353,41 @@ fun VoiceCaptureSheet(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+
+            if (audioReady || isTranscribing) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("الأصوات المرسلة لتحويلها", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            text = if (isTranscribing) transcriptionStatus else "تسجيل صوتي جاهز للتحويل",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (isTranscribing) {
+                            LinearProgressIndicator(
+                                progress = transcriptionProgress / 100f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("$transcriptionProgress% من رفع التسجيل — بعدها يبدأ تحليل Gemini", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Button(
+                            onClick = onStartTranscription,
+                            enabled = audioReady && !isTranscribing,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                        ) {
+                            Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (isTranscribing) "جارٍ التحويل..." else "بدء التحليل الصوتي إلى نص")
                         }
                     }
                 }
