@@ -30,12 +30,30 @@ jobs:
       - name: Install Android platform
         run: sdkmanager "platforms;android-36"
 
-      # Use the same debug certificate on every build. This prevents
-      # Android's INSTALL_FAILED_UPDATE_INCOMPATIBLE error between builds.
-      - name: Restore stable debug signing key
+      # Keep the generated debug signing key in the Actions cache so all
+      # subsequent APK builds use the same certificate.
+      - name: Restore debug signing key
+        id: signing-cache
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: voiceledger-debug-signing-key-v1
+
+      - name: Generate debug signing key on first build only
+        if: steps.signing-cache.outputs.cache-hit != 'true'
         run: |
-          base64 --decode .github/voiceledger-debug.keystore.b64 > debug.keystore
-          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Verify debug signing key
+        run: keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
       - name: Build debug APK
         run: bash ./gradlew --no-daemon assembleDebug
