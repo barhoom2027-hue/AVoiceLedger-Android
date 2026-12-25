@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.CustomerEntity
 import com.example.data.CustomerSummary
+import com.example.data.SupplierEntity
+import com.example.data.CurrencyRateEntity
+import com.example.data.SupportedCurrencies
 import com.example.data.DashboardStats
 import com.example.data.ExportFormat
 import com.example.data.ExportHistoryEntity
@@ -211,6 +214,48 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     val exportHistory: StateFlow<List<ExportHistoryEntity>> = repository.exportHistory
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allSuppliers: StateFlow<List<SupplierEntity>> = repository.allSuppliers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val currencyRates: StateFlow<List<CurrencyRateEntity>> = repository.currencyRates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createSupplier(name: String, phone: String, address: String, notes: String) {
+        viewModelScope.launch {
+            runCatching { repository.createSupplier(name, phone, address, notes) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حفظ المورد")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حفظ المورد")) }
+        }
+    }
+
+    fun updateSupplier(supplier: SupplierEntity, name: String, phone: String, address: String, notes: String) {
+        viewModelScope.launch {
+            runCatching { repository.updateSupplier(supplier, name, phone, address, notes) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم تحديث بيانات المورد")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر تحديث المورد")) }
+        }
+    }
+
+    fun deleteSupplier(supplier: SupplierEntity) {
+        viewModelScope.launch {
+            runCatching { repository.deleteSupplier(supplier) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حذف المورد")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حذف المورد")) }
+        }
+    }
+
+    fun saveCurrencyRate(from: String, to: String, rateText: String) {
+        val rate = rateText.trim().replace(',', '.').toDoubleOrNull()
+        if (rate == null) {
+            _events.tryEmit(UiEvent.ShowMessage("أدخل سعر صرف رقمي صحيح"))
+            return
+        }
+        viewModelScope.launch {
+            runCatching { repository.saveCurrencyRate(from, to, rate) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حفظ سعر الصرف")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حفظ سعر الصرف")) }
+        }
+    }
 
     val filteredCustomerSummaries: StateFlow<List<CustomerSummary>> = combine(
         repository.customerSummaries,
