@@ -102,14 +102,34 @@ function normalizeData(raw) {
 
 function parseModelOutput(json) {
   const parts = json?.candidates?.[0]?.content?.parts || [];
-  let output = parts.map(part => part.text || "").join("").trim();
-  if (!output) return { ok: false, raw: null };
-  output = output.replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/, "").trim();
-  try {
-    return { ok: true, data: normalizeData(JSON.parse(output)) };
-  } catch {
-    return { ok: false, raw: output.slice(0, 500) };
+  const output = parts.map(part => part.text || "").join("").trim();
+  if (!output) return { ok: false };
+
+  // Gemini may wrap JSON in Markdown or add a short preface. Extract the
+  // outermost JSON object before parsing instead of rejecting valid content.
+  const candidates = [output];
+  const firstBrace = output.indexOf("{");
+  const lastBrace = output.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(output.slice(firstBrace, lastBrace + 1));
   }
+
+  for (const candidate of candidates) {
+    const cleaned = candidate
+      .replace(/^\s*```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return { ok: true, data: normalizeData(parsed) };
+      }
+    } catch (_) {
+      // Try the next candidate.
+    }
+  }
+
+  return { ok: false };
 }
 
 async function readInput(request) {
