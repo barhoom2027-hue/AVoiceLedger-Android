@@ -72,7 +72,7 @@ class ArabicSpeechController(private val context: Context) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "يرجى منح إذن الميكروفون للمتابعة."
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "التعرف الصوتي يحتاج اتصالاً أو حزمة اللغة العربية المحلية."
-                        SpeechRecognizer.ERROR_NO_MATCH -> "لم يتم التعرف على الكلام بوضوح. أعد المحاولة بصوت أوضح."
+                        SpeechRecognizer.ERROR_NO_MATCH -> "لم يتعرف محرك الهاتف على الكلمات. جرّب اختيار «العربية (عام)» من الإعدادات، وتأكد من اتصال الإنترنت وتفعيل خدمة التعرف الصوتي."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "لم يُسمع أي صوت. اضغط الميكروفون وتحدث مباشرة."
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "محرك الصوت مشغول، انتظر لحظة وأعد المحاولة."
                         SpeechRecognizer.ERROR_CLIENT -> "تم إيقاف الاستماع."
@@ -109,8 +109,13 @@ class ArabicSpeechController(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                // Prefer the network recognizer when available; many Android devices
+                // do not ship an Arabic offline speech model.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
             }
             sr.startListening(intent)
         } catch (e: Exception) {
