@@ -24,6 +24,10 @@ import com.example.voice.VoiceLedgerAiClient
 import com.example.voice.VoiceConversionNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,8 +38,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.update
 import java.io.File
+import java.util.UUID
 
 enum class AnalysisSource(val label: String) {
     GEMINI("تم التحليل بواسطة Gemini AI"),
@@ -85,6 +90,23 @@ data class ExportResultReady(
     val saveToDeviceAfter: Boolean = false,
 )
 
+enum class AudioTranscriptionStatus(val label: String) {
+    READY("جاهز للتحويل"),
+    PROCESSING("قيد المعالجة"),
+    COMPLETED("اكتمل التحويل"),
+    FAILED("فشل التحويل"),
+}
+
+data class AudioTranscriptionTask(
+    val id: String,
+    val fileName: String,
+    val status: AudioTranscriptionStatus,
+    val progress: Int = 0,
+    val transcript: String? = null,
+    val error: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 sealed interface UiEvent {
     data class ShowMessage(val text: String) : UiEvent
     data class ShowUndoDelete(val transaction: TransactionEntity) : UiEvent
@@ -101,15 +123,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val speechController = ArabicSpeechController(application)
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
-    private var pendingAudioFile: File? = null
-    private val _audioReady = MutableStateFlow(false)
-    val audioReady: StateFlow<Boolean> = _audioReady.asStateFlow()
-    private val _transcriptionProgress = MutableStateFlow(0)
-    val transcriptionProgress: StateFlow<Int> = _transcriptionProgress.asStateFlow()
-    private val _transcriptionStatus = MutableStateFlow("بانتظار بدء التحويل")
-    val transcriptionStatus: StateFlow<String> = _transcriptionStatus.asStateFlow()
-    private val _isTranscribing = MutableStateFlow(false)
-    val isTranscribing: StateFlow<Boolean> = _isTranscribing.asStateFlow()
+    private val _transcriptionTasks = MutableStateFlow<List<AudioTranscriptionTask>>(emptyList())
+    val transcriptionTasks: StateFlow<List<AudioTranscriptionTask>> = _transcriptionTasks.asStateFlow()
+    private val transcriptionFiles = mutableMapOf<String, File>()
+    private val transcriptionSemaphore = Semaphore(10)
     val events = _events.asSharedFlow()
 
     val currency: StateFlow<String> = preferences.currency
@@ -249,13 +266,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun openVoiceCapture(targetCustomer: CustomerEntity? = null) {
         _voiceTargetCustomer.value = targetCustomer
         speechController.reset()
-        if (!_isTranscribing.value) { pendingAudioFile?.delete(); pendingAudioFile = null; _audioReady.value = false }
         _showVoiceSheet.value = true
     }
 
     fun dismissVoiceCapture() {
         speechController.stop()
-        if (!_isTranscribing.value) { pendingAudioFile?.delete(); pendingAudioFile = null; _audioReady.value = false }
         speechController.reset()
         _showVoiceSheet.value = false
     }
@@ -265,65 +280,88 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopSpeechListening() {
-        val audioFile = speechController.stopRecording() ?: return
-        pendingAudioFile?.delete()
-        pendingAudioFile = audioFile
-        _audioReady.value = true
-        _transcriptionProgress.value = 0
-        _transcriptionStatus.value = "التسجيل جاهز — اضغط بدء التحليل"
+        val recordedFile = speechController.stopRecording() ?: return
+        val activeCount = transcriptionFiles.size
+        if (activeCount >= 10) {
+            recordedFile.delete()
+            speechController.publishError("وصلت إلى الحد الأقصى: 10 تسجيلات قيد الانتظار أو المعالجة. انتظر اكتمال أحدها ثم أضف تسجيلاً جديداً.")
+            return
+        }
+
+        val queueDir = File(getApplication<Application>().filesDir, "voice_transcription_queue")
+        queueDir.mkdirs()
+        val id = UUID.randomUUID().toString()
+        val storedFile = File(queueDir, "voice-$id.m4a")
+        val moved = recordedFile.renameTo(storedFile)
+        if (!moved) recordedFile.copyTo(storedFile, overwrite = true).also { recordedFile.delete() }
+        transcriptionFiles[id] = storedFile
+        _transcriptionTasks.update { (it + AudioTranscriptionTask(
+            id = id,
+            fileName = storedFile.name,
+            status = AudioTranscriptionStatus.READY,
+        )).takeLast(30) }
         speechController.publishAudioReady()
     }
 
-    fun startAudioTranscription() {
-        val audioFile = pendingAudioFile ?: return
-        if (_isTranscribing.value) return
-        _isTranscribing.value = true
-        _audioReady.value = false
-        _transcriptionProgress.value = 0
-        _transcriptionStatus.value = "جارٍ رفع التسجيل..."
-        VoiceConversionNotifier.showProgress(getApplication(), 0, "جارٍ تجهيز التسجيل الصوتي")
-        viewModelScope.launch {
-            var completed = false
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name }) { percent ->
-                        _transcriptionProgress.value = percent
-                        _transcriptionStatus.value = "رفع التسجيل الصوتي: $percent%"
-                        VoiceConversionNotifier.showProgress(getApplication(), percent, "رفع التسجيل الصوتي")
-                    }
-                }
-                _transcriptionStatus.value = "جارٍ تحليل الكلام بواسطة Gemini AI..."
-                VoiceConversionNotifier.showProcessing(getApplication(), "جارٍ تحليل الكلام بواسطة Gemini AI")
-                if (result.transcript.isBlank()) {
-                    val message = "لم يستخرج الذكاء الاصطناعي نصاً من التسجيل. حاول التحدث بوضوح وبجملة أقصر."
-                    speechController.publishError(message)
-                    _transcriptionStatus.value = message
-                    _audioReady.value = true
-                    VoiceConversionNotifier.showFinished(getApplication(), false, message)
-                } else {
-                    _transcriptionProgress.value = 100
-                    _transcriptionStatus.value = "اكتمل تحويل الصوت إلى نص"
-                    VoiceConversionNotifier.showFinished(getApplication(), true, "اكتمل تحويل الصوت إلى نص")
-                    speechController.publishTranscript(result.transcript)
-                    completed = true
-                }
-            } catch (error: Exception) {
-                val message = "تعذر تحويل التسجيل بالذكاء الاصطناعي: " +
-                    (error.localizedMessage ?: error.javaClass.simpleName).take(180) +
-                    ". تحقق من الإنترنت وخدمة VoiceLedger AI."
-                speechController.publishError(message)
-                _transcriptionStatus.value = message
-                _audioReady.value = true
-                VoiceConversionNotifier.showFinished(getApplication(), false, message)
-            } finally {
-                if (completed) {
-                    audioFile.delete()
-                    pendingAudioFile = null
-                    _audioReady.value = false
-                }
-                _isTranscribing.value = false
+    fun startAudioTranscription(taskId: String? = null) {
+        val candidates = _transcriptionTasks.value.filter { task ->
+            taskId?.let { task.id == it && task.status == AudioTranscriptionStatus.FAILED }
+                ?: (task.status == AudioTranscriptionStatus.READY)
+        }
+        if (candidates.isEmpty()) return
+
+        candidates.forEach { task ->
+            _transcriptionTasks.update { tasks ->
+                tasks.map { if (it.id == task.id) it.copy(status = AudioTranscriptionStatus.PROCESSING, progress = 0, error = null) else it }
             }
         }
+
+        viewModelScope.launch {
+            coroutineScope {
+                candidates.forEach { task ->
+                    launch {
+                        transcriptionSemaphore.withPermit {
+                            val audioFile = transcriptionFiles[task.id]
+                            if (audioFile == null || !audioFile.exists()) {
+                                updateTranscriptionTask(task.id) {
+                                    it.copy(status = AudioTranscriptionStatus.FAILED, error = "ملف التسجيل غير موجود. أعد التسجيل.")
+                                }
+                                return@withPermit
+                            }
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name }) { percent ->
+                                        updateTranscriptionTask(task.id) { it.copy(progress = percent.coerceIn(0, 100)) }
+                                    }
+                                }
+                                if (result.transcript.isBlank()) {
+                                    updateTranscriptionTask(task.id) {
+                                        it.copy(status = AudioTranscriptionStatus.FAILED, error = "لم يتم استخراج نص من التسجيل. أعد المحاولة أو سجّل بوضوح.")
+                                    }
+                                } else {
+                                    updateTranscriptionTask(task.id) {
+                                        it.copy(status = AudioTranscriptionStatus.COMPLETED, progress = 100, transcript = result.transcript, error = null)
+                                    }
+                                    audioFile.delete()
+                                    transcriptionFiles.remove(task.id)
+                                }
+                            } catch (error: Exception) {
+                                updateTranscriptionTask(task.id) {
+                                    it.copy(
+                                        status = AudioTranscriptionStatus.FAILED,
+                                        error = (error.localizedMessage ?: error.javaClass.simpleName).take(180),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateTranscriptionTask(id: String, transform: (AudioTranscriptionTask) -> AudioTranscriptionTask) {
+        _transcriptionTasks.update { tasks -> tasks.map { if (it.id == id) transform(it) else it } }
     }
 
     fun processTranscriptForApproval(rawText: String) {
