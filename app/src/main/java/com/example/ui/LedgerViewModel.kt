@@ -21,7 +21,6 @@ import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
 import com.example.voice.VoiceLedgerAiClient
-import com.example.voice.VoiceConversionNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
@@ -41,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class AnalysisSource(val label: String) {
     GEMINI("تم التحليل بواسطة Gemini AI"),
@@ -125,7 +125,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     private val _transcriptionTasks = MutableStateFlow<List<AudioTranscriptionTask>>(emptyList())
     val transcriptionTasks: StateFlow<List<AudioTranscriptionTask>> = _transcriptionTasks.asStateFlow()
-    private val transcriptionFiles = mutableMapOf<String, File>()
+    private val transcriptionFiles = ConcurrentHashMap<String, File>()
     private val transcriptionSemaphore = Semaphore(10)
     val events = _events.asSharedFlow()
 
