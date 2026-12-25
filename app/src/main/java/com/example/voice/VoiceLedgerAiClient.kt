@@ -6,10 +6,12 @@ import java.io.File
 import java.net.InetAddress
 import java.net.UnknownHostException
 import okhttp3.Dns
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.MultipartBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -57,7 +59,11 @@ object VoiceLedgerAiClient {
     }
 
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder().dns(secureDns)
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 10
+            maxRequestsPerHost = 10
+        }
+        OkHttpClient.Builder().dns(secureDns).dispatcher(dispatcher)
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS).build()
@@ -67,7 +73,8 @@ object VoiceLedgerAiClient {
         require(audioFile.exists() && audioFile.length() in 1001..(12L * 1024 * 1024)) {
             "ملف التسجيل غير موجود أو حجمه غير صالح"
         }
-        val audioBody = audioFile.readBytes().toRequestBody("audio/mp4".toMediaType())
+        // Stream from disk instead of loading the entire recording into memory.
+        val audioBody = audioFile.asRequestBody("audio/mp4".toMediaType())
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("audio", audioFile.name, audioBody)
             .addFormDataPart("transcript", "")
