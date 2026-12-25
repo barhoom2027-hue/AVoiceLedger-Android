@@ -357,6 +357,8 @@ fun SettingsSheet(
 
     val localeOptions = remember {
         listOf(
+            "ar" to "العربية (عام - توافق أوسع)",
+            "ar-YE" to "العربية (اليمن)",
             "ar-SA" to "العربية (السعودية)",
             "ar-EG" to "العربية (مصر)",
             "ar-AE" to "العربية (الإمارات)",
@@ -388,8 +390,14 @@ fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("إعدادات الدفتر", style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "إغلاق")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = { onSave(currency, businessName, locale, schedule) },
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) { Text("حفظ") }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق")
+                    }
                 }
             }
 
