@@ -415,7 +415,11 @@ fun VoiceCaptureSheet(
                                             progress = { task.progress / 100f },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
-                                        Text("رفع التسجيل: ${task.progress}%", style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            if (task.progress >= 90) "اكتمل الرفع، جارٍ تحليل التسجيل بالذكاء الاصطناعي"
+                                            else "رفع التسجيل: ${task.progress}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
                                     }
                                     if (task.status == AudioTranscriptionStatus.FAILED) {
                                         Text(task.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LedgerTheme.financial.debit)
