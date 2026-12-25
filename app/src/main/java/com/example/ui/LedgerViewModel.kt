@@ -21,6 +21,7 @@ import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
 import com.example.voice.VoiceLedgerAiClient
+import com.example.voice.VoiceConversionNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -100,6 +101,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val speechController = ArabicSpeechController(application)
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
+    private var pendingAudioFile: File? = null
+    private val _audioReady = MutableStateFlow(false)
+    val audioReady: StateFlow<Boolean> = _audioReady.asStateFlow()
+    private val _transcriptionProgress = MutableStateFlow(0)
+    val transcriptionProgress: StateFlow<Int> = _transcriptionProgress.asStateFlow()
+    private val _transcriptionStatus = MutableStateFlow("بانتظار بدء التحويل")
+    val transcriptionStatus: StateFlow<String> = _transcriptionStatus.asStateFlow()
+    private val _isTranscribing = MutableStateFlow(false)
+    val isTranscribing: StateFlow<Boolean> = _isTranscribing.asStateFlow()
     val events = _events.asSharedFlow()
 
     val currency: StateFlow<String> = preferences.currency
@@ -239,11 +249,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun openVoiceCapture(targetCustomer: CustomerEntity? = null) {
         _voiceTargetCustomer.value = targetCustomer
         speechController.reset()
+        if (!_isTranscribing.value) { pendingAudioFile?.delete(); pendingAudioFile = null; _audioReady.value = false }
         _showVoiceSheet.value = true
     }
 
     fun dismissVoiceCapture() {
         speechController.stop()
+        if (!_isTranscribing.value) { pendingAudioFile?.delete(); pendingAudioFile = null; _audioReady.value = false }
         speechController.reset()
         _showVoiceSheet.value = false
     }
@@ -254,25 +266,55 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopSpeechListening() {
         val audioFile = speechController.stopRecording() ?: return
+        pendingAudioFile?.delete()
+        pendingAudioFile = audioFile
+        _audioReady.value = true
+        _transcriptionProgress.value = 0
+        _transcriptionStatus.value = "التسجيل جاهز — اضغط بدء التحليل"
+        speechController.publishAudioReady()
+    }
+
+    fun startAudioTranscription() {
+        val audioFile = pendingAudioFile ?: return
+        if (_isTranscribing.value) return
+        _isTranscribing.value = true
+        _audioReady.value = false
+        _transcriptionProgress.value = 0
+        _transcriptionStatus.value = "جارٍ رفع التسجيل..."
+        VoiceConversionNotifier.showProgress(getApplication(), 0, "جارٍ تجهيز التسجيل الصوتي")
         viewModelScope.launch {
-            _events.tryEmit(UiEvent.ShowMessage("جارٍ إرسال التسجيل إلى الذكاء الاصطناعي لتحويله إلى نص..."))
             try {
                 val result = withContext(Dispatchers.IO) {
-                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name })
+                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name }) { percent ->
+                        _transcriptionProgress.value = percent
+                        _transcriptionStatus.value = "رفع التسجيل الصوتي: $percent%"
+                        VoiceConversionNotifier.showProgress(getApplication(), percent, "رفع التسجيل الصوتي")
+                    }
                 }
+                _transcriptionStatus.value = "جارٍ تحليل الكلام بواسطة Gemini AI..."
+                VoiceConversionNotifier.showProcessing(getApplication(), "جارٍ تحليل الكلام بواسطة Gemini AI")
                 if (result.transcript.isBlank()) {
-                    speechController.publishError("لم يستخرج الذكاء الاصطناعي نصاً من التسجيل. حاول التحدث بوضوح وبجملة أقصر.")
+                    val message = "لم يستخرج الذكاء الاصطناعي نصاً من التسجيل. حاول التحدث بوضوح وبجملة أقصر."
+                    speechController.publishError(message)
+                    _transcriptionStatus.value = message
+                    VoiceConversionNotifier.showFinished(getApplication(), false, message)
                 } else {
+                    _transcriptionProgress.value = 100
+                    _transcriptionStatus.value = "اكتمل تحويل الصوت إلى نص"
+                    VoiceConversionNotifier.showFinished(getApplication(), true, "اكتمل تحويل الصوت إلى نص")
                     speechController.publishTranscript(result.transcript)
                 }
             } catch (error: Exception) {
-                speechController.publishError(
-                    "تعذر تحويل التسجيل بالذكاء الاصطناعي: " +
-                        (error.localizedMessage ?: error.javaClass.simpleName).take(180) +
-                        ". تحقق من الإنترنت وخدمة VoiceLedger AI."
-                )
+                val message = "تعذر تحويل التسجيل بالذكاء الاصطناعي: " +
+                    (error.localizedMessage ?: error.javaClass.simpleName).take(180) +
+                    ". تحقق من الإنترنت وخدمة VoiceLedger AI."
+                speechController.publishError(message)
+                _transcriptionStatus.value = message
+                VoiceConversionNotifier.showFinished(getApplication(), false, message)
             } finally {
                 audioFile.delete()
+                pendingAudioFile = null
+                _isTranscribing.value = false
             }
         }
     }
