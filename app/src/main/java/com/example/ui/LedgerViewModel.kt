@@ -8,6 +8,7 @@ import com.example.data.AppDatabase
 import com.example.data.CustomerEntity
 import com.example.data.CustomerSummary
 import com.example.data.SupplierEntity
+import com.example.data.SupplierPurchaseEntity
 import com.example.data.CurrencyRateEntity
 import com.example.data.SupportedCurrencies
 import com.example.data.DashboardStats
@@ -219,6 +220,26 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val currencyRates: StateFlow<List<CurrencyRateEntity>> = repository.currencyRates
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val supplierPurchases: StateFlow<List<SupplierPurchaseEntity>> = repository.supplierPurchases
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createSupplierPurchase(supplierId: Long, itemName: String, quantityText: String, unitPriceText: String, paidText: String, currencyCode: String, notes: String) {
+        val quantity = quantityText.trim().replace(',', '.').toDoubleOrNull()
+        val unitPrice = unitPriceText.trim().replace(',', '.').toDoubleOrNull()
+        val paid = paidText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+        if (quantity == null || unitPrice == null) { _events.tryEmit(UiEvent.ShowMessage("أدخل كمية وسعر وحدة صحيحين")); return }
+        viewModelScope.launch {
+            runCatching { repository.createSupplierPurchase(supplierId, itemName, quantity, unitPrice, paid, currencyCode, notes) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حفظ فاتورة التوريد")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حفظ فاتورة التوريد")) }
+        }
+    }
+
+    fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity) {
+        viewModelScope.launch { runCatching { repository.deleteSupplierPurchase(purchase) }
+            .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حذف فاتورة التوريد")) }
+            .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حذف الفاتورة")) } }
+    }
 
     fun createSupplier(name: String, phone: String, address: String, notes: String) {
         viewModelScope.launch {
