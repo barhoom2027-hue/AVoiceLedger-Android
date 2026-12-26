@@ -23,6 +23,19 @@ interface LedgerDao {
     @Delete
     suspend fun deleteSupplier(supplier: SupplierEntity)
 
+    @Query("SELECT * FROM supplier_purchases ORDER BY purchaseDate DESC, id DESC")
+    fun observeAllSupplierPurchases(): Flow<List<SupplierPurchaseEntity>>
+    @Query("SELECT * FROM supplier_purchases WHERE supplierId = :supplierId ORDER BY purchaseDate DESC, id DESC")
+    fun observeSupplierPurchases(supplierId: Long): Flow<List<SupplierPurchaseEntity>>
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSupplierPurchase(purchase: SupplierPurchaseEntity): Long
+    @Update
+    suspend fun updateSupplierPurchase(purchase: SupplierPurchaseEntity)
+    @Delete
+    suspend fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity)
+    @Query("SELECT COUNT(*) FROM supplier_purchases WHERE supplierId = :supplierId")
+    suspend fun countSupplierPurchases(supplierId: Long): Int
+
     @Query("SELECT * FROM customers ORDER BY updatedAt DESC")
     fun observeAllCustomers(): Flow<List<CustomerEntity>>
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
