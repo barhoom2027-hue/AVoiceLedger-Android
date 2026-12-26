@@ -15,8 +15,9 @@ import androidx.room.RoomDatabase
         JournalEntryEntity::class,
         JournalLineEntity::class,
         SupplierEntity::class,
+        SupplierPurchaseEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +57,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS supplier_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, supplierId INTEGER NOT NULL, itemName TEXT NOT NULL, quantity REAL NOT NULL, unitPrice REAL NOT NULL, totalAmount REAL NOT NULL, paidAmount REAL NOT NULL, currencyCode TEXT NOT NULL DEFAULT 'YER', purchaseDate INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '', FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_purchases_supplierId ON supplier_purchases(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_purchases_purchaseDate ON supplier_purchases(purchaseDate)")
+            }
+        }
+
         @Volatile private var INSTANCE: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase =
@@ -64,7 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "voice_ledger_local.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
     }
 }
