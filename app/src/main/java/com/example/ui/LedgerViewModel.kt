@@ -24,7 +24,7 @@ import com.example.export.ExportReportBuilder
 import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
-import com.example.voice.VoiceLedgerAiClient
+import com.example.voice.OfflineArabicAsrEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
@@ -130,7 +130,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val _transcriptionTasks = MutableStateFlow<List<AudioTranscriptionTask>>(emptyList())
     val transcriptionTasks: StateFlow<List<AudioTranscriptionTask>> = _transcriptionTasks.asStateFlow()
     private val transcriptionFiles = ConcurrentHashMap<String, File>()
-    private val transcriptionSemaphore = Semaphore(10)
+    private val transcriptionSemaphore = Semaphore(1)
+    private val offlineAsr = OfflineArabicAsrEngine(application)
     val events = _events.asSharedFlow()
 
     val currency: StateFlow<String> = preferences.currency
@@ -428,18 +429,23 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 return@withPermit
                             }
                             try {
-                                val result = withContext(Dispatchers.IO) {
-                                    VoiceLedgerAiClient.transcribeAudio(audioFile, allCustomers.value.map { it.name }) { percent ->
-                                        updateTranscriptionTask(task.id) { it.copy(progress = percent.coerceIn(0, 100)) }
+                                val ready = withContext(Dispatchers.IO) {
+                                    offlineAsr.ensureModel { percent ->
+                                        updateTranscriptionTask(task.id) { it.copy(progress = percent.coerceIn(0, 99)) }
                                     }
                                 }
-                                if (result.transcript.isBlank()) {
+                                check(ready) { "تعذر تنزيل نموذج التعرف الصوتي. تحقق من اتصال الإنترنت والمساحة المتاحة." }
+                                val transcript = withContext(Dispatchers.IO) {
+                                    updateTranscriptionTask(task.id) { it.copy(progress = 99) }
+                                    offlineAsr.transcribe(audioFile)
+                                }
+                                if (transcript.isBlank()) {
                                     updateTranscriptionTask(task.id) {
                                         it.copy(status = AudioTranscriptionStatus.FAILED, error = "لم يتم استخراج نص من التسجيل. أعد المحاولة أو سجّل بوضوح.")
                                     }
                                 } else {
                                     updateTranscriptionTask(task.id) {
-                                        it.copy(status = AudioTranscriptionStatus.COMPLETED, progress = 100, transcript = result.transcript, error = null)
+                                        it.copy(status = AudioTranscriptionStatus.COMPLETED, progress = 100, transcript = transcript, error = null)
                                     }
                                     audioFile.delete()
                                     transcriptionFiles.remove(task.id)
@@ -474,47 +480,23 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _showVoiceSheet.value = false
 
         viewModelScope.launch {
-            val fallback = ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
-            try {
-                val ai = withContext(Dispatchers.IO) { VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name }) }
-                val matched = fixed ?: allCustomers.value.firstOrNull {
-                    ai.customerName?.trim()?.equals(it.name.trim(), ignoreCase = true) == true
-                }
-                val type = when (ai.direction) {
-                    "له" -> TransactionType.CREDIT
-                    "عليه" -> TransactionType.DEBIT
-                    else -> fallback.type
-                }
-                val payment = when (ai.paymentType) {
-                    "آجل" -> PaymentMethod.DEFERRED
-                    "نقداً" -> PaymentMethod.CASH
-                    else -> fallback.paymentMethod
-                }
-                _activeDraft.value = RecordEditorDraft(
-                    customerIdHint = matched?.id ?: fallback.matchedCustomerId,
-                    customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
-                    subject = ai.description.orEmpty().ifBlank { fallback.subject },
-                    amountText = ai.amount?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
-                    type = type, paymentMethod = payment, isVoiceEntry = true,
-                    rawTranscript = ai.transcript.ifBlank { clean },
-                    timestamp = System.currentTimeMillis(), lockCustomer = fixed != null,
-                    showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
-                    analysisSource = AnalysisSource.GEMINI,
-                    aiModel = ai.model,
-                )
-            } catch (error: Exception) {
-                _activeDraft.value = RecordEditorDraft(
-                    customerIdHint = fallback.matchedCustomerId, customerName = fallback.customerName,
-                    subject = fallback.subject, amountText = fallback.amountText,
-                    type = fallback.type, paymentMethod = fallback.paymentMethod,
-                    isVoiceEntry = true, rawTranscript = clean, timestamp = System.currentTimeMillis(),
-                    lockCustomer = fixed != null, showConfidenceHint = true,
-                    analysisSource = AnalysisSource.LOCAL,
-                    aiModel = null,
-                    analysisError = (error.localizedMessage ?: error.javaClass.simpleName).take(240),
-                )
-                _events.tryEmit(UiEvent.ShowMessage("تعذر تحليل العملية بالذكاء الاصطناعي: ${(error.localizedMessage ?: error.javaClass.simpleName).take(160)}"))
-            }
+            val parsed = ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
+            _activeDraft.value = RecordEditorDraft(
+                customerIdHint = parsed.matchedCustomerId,
+                customerName = parsed.customerName,
+                subject = parsed.subject,
+                amountText = parsed.amountText,
+                type = parsed.type,
+                paymentMethod = parsed.paymentMethod,
+                isVoiceEntry = true,
+                rawTranscript = clean,
+                timestamp = System.currentTimeMillis(),
+                lockCustomer = fixed != null,
+                showConfidenceHint = true,
+                analysisSource = AnalysisSource.LOCAL,
+                aiModel = "Sherpa-ONNX Whisper Arabic (offline)",
+                analysisError = "تم التعرف على الكلام وتحليل بيانات العملية محلياً. راجع الاسم والمبلغ ونوع العملية قبل الحفظ.",
+            )
         }
     }
 
