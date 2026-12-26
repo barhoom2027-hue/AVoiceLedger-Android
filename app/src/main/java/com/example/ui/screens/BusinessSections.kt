@@ -16,9 +16,13 @@ import com.example.data.SupportedCurrencies
 @Composable
 fun SupplierManagementScreen(
     suppliers: List<SupplierEntity>,
+    purchases: List<com.example.data.SupplierPurchaseEntity>,
+    currency: String,
     onCreate: (String, String, String, String) -> Unit,
     onUpdate: (SupplierEntity, String, String, String, String) -> Unit,
     onDelete: (SupplierEntity) -> Unit,
+    onCreatePurchase: (Long, String, String, String, String, String, String) -> Unit,
+    onDeletePurchase: (com.example.data.SupplierPurchaseEntity) -> Unit,
     onClose: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<SupplierEntity?>(null) }
@@ -26,58 +30,142 @@ fun SupplierManagementScreen(
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("الكل") }
     var showEditor by remember { mutableStateOf(false) }
+    var purchaseSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
+    var itemName by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("") }
+    var unitPrice by remember { mutableStateOf("") }
+    var paid by remember { mutableStateOf("0") }
+    var purchaseCurrency by remember { mutableStateOf("YER") }
+    var purchaseNotes by remember { mutableStateOf("") }
+
+    val visible = suppliers.filter { s ->
+        (s.name.contains(query, true) || s.phone.contains(query, true)) &&
+            when (filter) {
+                "عليه رصيد" -> purchases.filter { it.supplierId == s.id }.sumOf { it.remainingAmount } > 0.005
+                "متوازن" -> purchases.filter { it.supplierId == s.id }.sumOf { it.remainingAmount } <= 0.005
+                else -> true
+            }
+    }
+    val totalPurchases = purchases.sumOf { it.totalAmount }
+    val totalPaid = purchases.sumOf { it.paidAmount }
+    val totalRemaining = purchases.sumOf { it.remainingAmount }
+    val deepGreen = androidx.compose.ui.graphics.Color(0xFF075B4B)
+    val paleGreen = androidx.compose.ui.graphics.Color(0xFFE2F2EC)
+    val debitRed = androidx.compose.ui.graphics.Color(0xFFB65C60)
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("إدارة الموردين", style = MaterialTheme.typography.headlineSmall)
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("الموردون", style = MaterialTheme.typography.headlineSmall)
                     TextButton(onClick = onClose) { Text("عودة") }
                 }
-                Button(onClick = {
-                    editing = null; name = ""; phone = ""; address = ""; notes = ""; showEditor = true
-                }, modifier = Modifier.fillMaxWidth()) { Text("إضافة مورد") }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(suppliers, key = { it.id }) { supplier ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(supplier.name, style = MaterialTheme.typography.titleMedium)
-                                if (supplier.phone.isNotBlank()) Text("الهاتف: ${supplier.phone}")
-                                if (supplier.address.isNotBlank()) Text("العنوان: ${supplier.address}")
-                                if (supplier.notes.isNotBlank()) Text(supplier.notes)
-                                Row {
-                                    TextButton(onClick = {
-                                        editing = supplier; name = supplier.name; phone = supplier.phone
-                                        address = supplier.address; notes = supplier.notes; showEditor = true
-                                    }) { Text("تعديل") }
-                                    TextButton(onClick = { onDelete(supplier) }) { Text("حذف") }
+                Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp), color = deepGreen, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("إجمالي المتبقي للموردين", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f))
+                                Text("${com.example.voice.ArabicVoiceParser.formatDisplayAmount(totalRemaining)} $currency", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
+                            }
+                            TextButton(onClick = { editing = null; name = ""; phone = ""; address = ""; notes = ""; showEditor = true }) { Text("+ مورد", color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f).background(androidx.compose.ui.graphics.Color.White.copy(alpha = .12f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(10.dp)) {
+                                Text("إجمالي التوريد", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f))
+                                Text(com.example.voice.ArabicVoiceParser.formatDisplayAmount(totalPurchases), color = androidx.compose.ui.graphics.Color.White)
+                            }
+                            Column(Modifier.weight(1f).background(androidx.compose.ui.graphics.Color.White.copy(alpha = .12f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(10.dp)) {
+                                Text("المدفوع", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .8f))
+                                Text(com.example.voice.ArabicVoiceParser.formatDisplayAmount(totalPaid), color = androidx.compose.ui.graphics.Color(0xFF8DE1C9))
+                            }
+                        }
+                        Text("${suppliers.size} مورد • ${purchases.size} فاتورة توريد", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .9f))
+                    }
+                }
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true, label = { Text("ابحث باسم المورد أو رقم الهاتف") })
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("الكل", "عليه رصيد", "متوازن").forEach { option ->
+                        FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
+                    }
+                }
+                Text("سجلات الموردين (${visible.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 6.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
+                    items(visible, key = { it.id }) { supplier ->
+                        val rows = purchases.filter { it.supplierId == supplier.id }
+                        val total = rows.sumOf { it.totalAmount }
+                        val paidSum = rows.sumOf { it.paidAmount }
+                        val remaining = rows.sumOf { it.remainingAmount }
+                        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(supplier.name, style = MaterialTheme.typography.titleMedium)
+                                        if (supplier.phone.isNotBlank()) Text(supplier.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text("متبقي: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(remaining)}", color = if (remaining > .005) debitRed else deepGreen, style = MaterialTheme.typography.titleSmall)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("توريد: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(total)}", style = MaterialTheme.typography.bodySmall)
+                                    Text("مدفوع: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(paidSum)}", style = MaterialTheme.typography.bodySmall, color = deepGreen)
+                                }
+                                if (rows.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    rows.take(3).forEach { purchase ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("${purchase.itemName} • ${purchase.quantity}", style = MaterialTheme.typography.bodyMedium)
+                                                Text("الإجمالي ${purchase.totalAmount} • مدفوع ${purchase.paidAmount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            TextButton(onClick = { onDeletePurchase(purchase) }) { Text("حذف") }
+                                        }
+                                    }
+                                    if (rows.size > 3) Text("و ${rows.size - 3} فواتير أخرى", style = MaterialTheme.typography.labelSmall)
+                                } else Text("لا توجد توريدات مسجلة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    TextButton(onClick = { purchaseSupplier = supplier; itemName = ""; quantity = ""; unitPrice = ""; paid = "0"; purchaseCurrency = "YER"; purchaseNotes = "" }) { Text("+ بضاعة واردة") }
+                                    TextButton(onClick = { editing = supplier; name = supplier.name; phone = supplier.phone; address = supplier.address; notes = supplier.notes; showEditor = true }) { Text("تعديل") }
+                                    TextButton(onClick = { onDelete(supplier) }) { Text("حذف المورد", color = debitRed) }
                                 }
                             }
                         }
                     }
-                    if (suppliers.isEmpty()) item { Text("لا توجد سجلات موردين بعد.") }
+                    if (visible.isEmpty()) item { Text("لا توجد نتائج مطابقة.") }
                 }
             }
         }
     }
-    if (showEditor) {
+    if (showEditor) AlertDialog(
+        onDismissRequest = { showEditor = false },
+        title = { Text(if (editing == null) "إضافة مورد" else "تعديل المورد") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("اسم المورد") }, singleLine = true)
+            OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف") }, singleLine = true)
+            OutlinedTextField(address, { address = it }, label = { Text("العنوان") }, singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
+        } },
+        confirmButton = { TextButton(onClick = { if (editing == null) onCreate(name, phone, address, notes) else onUpdate(editing!!, name, phone, address, notes); showEditor = false }) { Text("حفظ") } },
+        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("إلغاء") } },
+    )
+    purchaseSupplier?.let { supplier ->
         AlertDialog(
-            onDismissRequest = { showEditor = false },
-            title = { Text(if (editing == null) "مورد جديد" else "تعديل المورد") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("اسم المورد") }, singleLine = true)
-                    OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف") }, singleLine = true)
-                    OutlinedTextField(address, { address = it }, label = { Text("العنوان") }, singleLine = true)
-                    OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                if (editing == null) onCreate(name, phone, address, notes)
-                else onUpdate(editing!!, name, phone, address, notes)
-                showEditor = false
-            }) { Text("حفظ") } },
-            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("إلغاء") } },
+            onDismissRequest = { purchaseSupplier = null },
+            title = { Text("تسجيل بضاعة واردة • ${supplier.name}") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(itemName, { itemName = it }, label = { Text("اسم البضاعة") }, singleLine = true)
+                OutlinedTextField(quantity, { quantity = it }, label = { Text("الكمية") }, singleLine = true)
+                OutlinedTextField(unitPrice, { unitPrice = it }, label = { Text("سعر الوحدة") }, singleLine = true)
+                val total = (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) * (unitPrice.replace(',', '.').toDoubleOrNull() ?: 0.0)
+                Text("الإجمالي المحسوب: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(total)}")
+                OutlinedTextField(paid, { paid = it }, label = { Text("المبلغ المدفوع") }, singleLine = true)
+                OutlinedTextField(purchaseCurrency, { purchaseCurrency = it.uppercase() }, label = { Text("رمز العملة (YER / SAR / USD / EUR)") }, singleLine = true)
+                OutlinedTextField(purchaseNotes, { purchaseNotes = it }, label = { Text("ملاحظات") })
+                Text("المتبقي: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount((total - (paid.replace(',', '.').toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0))}")
+            } },
+            confirmButton = { TextButton(enabled = itemName.isNotBlank() && (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0 && (unitPrice.replace(',', '.').toDoubleOrNull() ?: -1.0) >= 0, onClick = { onCreatePurchase(supplier.id, itemName, quantity, unitPrice, paid, purchaseCurrency, purchaseNotes); purchaseSupplier = null }) { Text("حفظ التوريد") } },
+            dismissButton = { TextButton(onClick = { purchaseSupplier = null }) { Text("إلغاء") } },
         )
     }
 }
