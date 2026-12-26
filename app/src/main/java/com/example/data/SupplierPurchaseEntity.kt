@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -13,7 +14,7 @@ import androidx.room.PrimaryKey
         childColumns = ["supplierId"],
         onDelete = ForeignKey.RESTRICT,
     )],
-    indices = [Index("supplierId"), Index("purchaseDate")],
+    indices = [Index(value = ["supplierId"]), Index(value = ["purchaseDate"])],
 )
 data class SupplierPurchaseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -23,9 +24,9 @@ data class SupplierPurchaseEntity(
     val unitPrice: Double,
     val totalAmount: Double,
     val paidAmount: Double,
-    val currencyCode: String = "YER",
+    @ColumnInfo(defaultValue = "'YER'") val currencyCode: String = "YER",
     val purchaseDate: Long = System.currentTimeMillis(),
-    val notes: String = "",
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
 ) {
     val remainingAmount: Double get() = (totalAmount - paidAmount).coerceAtLeast(0.0)
 }
