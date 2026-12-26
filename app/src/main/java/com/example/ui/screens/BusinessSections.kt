@@ -1,10 +1,18 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -142,10 +150,10 @@ fun SupplierManagementScreen(
         onDismissRequest = { showEditor = false },
         title = { Text(if (editing == null) "إضافة مورد" else "تعديل المورد") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("اسم المورد") }, singleLine = true)
-            OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف") }, singleLine = true)
-            OutlinedTextField(address, { address = it }, label = { Text("العنوان") }, singleLine = true)
-            OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
+            VoiceOutlinedTextField(name, { name = it }, "اسم المورد")
+            VoiceOutlinedTextField(phone, { phone = it }, "رقم الهاتف")
+            VoiceOutlinedTextField(address, { address = it }, "العنوان")
+            VoiceOutlinedTextField(notes, { notes = it }, "ملاحظات", singleLine = false)
         } },
         confirmButton = { TextButton(onClick = { if (editing == null) onCreate(name, phone, address, notes) else onUpdate(editing!!, name, phone, address, notes); showEditor = false }) { Text("حفظ") } },
         dismissButton = { TextButton(onClick = { showEditor = false }) { Text("إلغاء") } },
@@ -155,14 +163,14 @@ fun SupplierManagementScreen(
             onDismissRequest = { purchaseSupplier = null },
             title = { Text("تسجيل بضاعة واردة • ${supplier.name}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(itemName, { itemName = it }, label = { Text("اسم البضاعة") }, singleLine = true)
-                OutlinedTextField(quantity, { quantity = it }, label = { Text("الكمية") }, singleLine = true)
-                OutlinedTextField(unitPrice, { unitPrice = it }, label = { Text("سعر الوحدة") }, singleLine = true)
+                VoiceOutlinedTextField(itemName, { itemName = it }, "اسم البضاعة")
+                VoiceOutlinedTextField(quantity, { quantity = it }, "الكمية")
+                VoiceOutlinedTextField(unitPrice, { unitPrice = it }, "سعر الوحدة")
                 val total = (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) * (unitPrice.replace(',', '.').toDoubleOrNull() ?: 0.0)
                 Text("الإجمالي المحسوب: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(total)}")
-                OutlinedTextField(paid, { paid = it }, label = { Text("المبلغ المدفوع") }, singleLine = true)
+                VoiceOutlinedTextField(paid, { paid = it }, "المبلغ المدفوع")
                 OutlinedTextField(purchaseCurrency, { purchaseCurrency = it.uppercase() }, label = { Text("رمز العملة (YER / SAR / USD / EUR)") }, singleLine = true)
-                OutlinedTextField(purchaseNotes, { purchaseNotes = it }, label = { Text("ملاحظات") })
+                VoiceOutlinedTextField(purchaseNotes, { purchaseNotes = it }, "ملاحظات", singleLine = false)
                 Text("المتبقي: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount((total - (paid.replace(',', '.').toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0))}")
             } },
             confirmButton = { TextButton(enabled = itemName.isNotBlank() && (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0 && (unitPrice.replace(',', '.').toDoubleOrNull() ?: -1.0) >= 0, onClick = { onCreatePurchase(supplier.id, itemName, quantity, unitPrice, paid, purchaseCurrency, purchaseNotes); purchaseSupplier = null }) { Text("حفظ التوريد") } },
@@ -232,4 +240,45 @@ private fun CurrencyPicker(label: String, selected: String, onSelected: (String)
             }
         }
     }
+}
+
+/** Arabic speech recognition fills a field; saving still requires explicit review. */
+@Composable
+private fun VoiceOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    singleLine: Boolean = true,
+) {
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spoken.isNullOrBlank()) onValueChange(spoken.trim())
+        }
+    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = singleLine,
+        trailingIcon = {
+            IconButton(onClick = {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-YE")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-YE")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث لإدخال: $label")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                }
+                runCatching { launcher.launch(intent) }
+            }) {
+                Icon(Icons.Rounded.Mic, contentDescription = "إدخال صوتي: $label", tint = MaterialTheme.colorScheme.primary)
+            }
+        },
+    )
 }
