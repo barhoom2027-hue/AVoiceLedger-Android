@@ -103,6 +103,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
     val allSuppliers by viewModel.allSuppliers.collectAsStateWithLifecycle()
+    val supplierPurchases by viewModel.supplierPurchases.collectAsStateWithLifecycle()
     val currencyRates by viewModel.currencyRates.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val customerFilter by viewModel.customerFilter.collectAsStateWithLifecycle()
@@ -317,9 +318,13 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     if (showSuppliersScreen) {
         SupplierManagementScreen(
             suppliers = allSuppliers,
+            purchases = supplierPurchases,
+            currency = currency,
             onCreate = viewModel::createSupplier,
             onUpdate = viewModel::updateSupplier,
             onDelete = viewModel::deleteSupplier,
+            onCreatePurchase = viewModel::createSupplierPurchase,
+            onDeletePurchase = viewModel::deleteSupplierPurchase,
             onClose = { showSuppliersScreen = false },
         )
     }
