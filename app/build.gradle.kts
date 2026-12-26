@@ -124,7 +124,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // Offline Arabic speech recognition (Sherpa-ONNX)
-  implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+  implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
   implementation("androidx.work:work-runtime-ktx:2.10.0")
   implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.10.0")
   // implementation(libs.play.services.location)
