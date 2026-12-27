@@ -239,13 +239,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun createSupplierPurchase(supplierId: Long, itemName: String, quantityText: String, unitPriceText: String, paidText: String, currencyCode: String, notes: String) {
+    fun createSupplierPurchase(supplierId: Long, itemName: String, quantityText: String, unitPriceText: String, paidText: String, currencyCode: String, notes: String, timestamp: Long = System.currentTimeMillis()) {
         val quantity = quantityText.trim().replace(',', '.').toDoubleOrNull()
         val unitPrice = unitPriceText.trim().replace(',', '.').toDoubleOrNull()
         val paid = paidText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
         if (quantity == null || unitPrice == null) { _events.tryEmit(UiEvent.ShowMessage("أدخل كمية وسعر وحدة صحيحين")); return }
         viewModelScope.launch {
-            runCatching { repository.createSupplierPurchase(supplierId, itemName, quantity, unitPrice, paid, currencyCode, notes) }
+            runCatching { repository.createSupplierPurchase(supplierId, itemName, quantity, unitPrice, paid, currencyCode, notes, timestamp) }
                 .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم حفظ فاتورة التوريد")) }
                 .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر حفظ فاتورة التوريد")) }
         }
