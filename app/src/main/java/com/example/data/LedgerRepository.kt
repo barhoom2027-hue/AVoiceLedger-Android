@@ -86,6 +86,22 @@ class LedgerRepository(private val dao: LedgerDao) {
     val allSuppliers: Flow<List<SupplierEntity>> = dao.observeAllSuppliers()
     val currencyRates: Flow<List<CurrencyRateEntity>> = dao.observeCurrencyRates()
     val supplierPurchases: Flow<List<SupplierPurchaseEntity>> = dao.observeAllSupplierPurchases()
+    val supplierPayments: Flow<List<SupplierPaymentEntity>> = dao.observeSupplierPayments()
+
+    suspend fun recordSupplierPayment(purchaseId: Long, amount: Double, notes: String): Long {
+        require(amount > 0.0 && amount.isFinite()) { "قيمة التسديد يجب أن تكون أكبر من صفر" }
+        val purchase = dao.getSupplierPurchaseById(purchaseId) ?: error("فاتورة التوريد غير موجودة")
+        val alreadyPaid = dao.getPaymentsTotal(purchaseId)
+        require(alreadyPaid + amount <= purchase.totalAmount + 0.000001) { "قيمة التسديد تتجاوز المبلغ المتبقي" }
+        val payment = SupplierPaymentEntity(
+            supplierPurchaseId = purchaseId,
+            supplierId = purchase.supplierId,
+            amount = amount,
+            currencyCode = purchase.currencyCode,
+            notes = notes.trim(),
+        )
+        return dao.insertSupplierPayment(payment).also { dao.addPaidAmount(purchaseId, amount) }
+    }
 
     fun observeSupplierPurchases(supplierId: Long): Flow<List<SupplierPurchaseEntity>> = dao.observeSupplierPurchases(supplierId)
 
