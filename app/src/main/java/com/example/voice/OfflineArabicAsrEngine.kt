@@ -35,7 +35,13 @@ class OfflineArabicAsrEngine(private val context: Context) {
             "tiny-decoder.int8.onnx" to "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
             "tiny-tokens.txt" to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
         )
+        private val FILE_SIZES = mapOf(
+            "tiny-encoder.int8.onnx" to 12_937_772L,
+            "tiny-decoder.int8.onnx" to 89_855_401L,
+            "tiny-tokens.txt" to 816_730L,
+        )
         private val FILES = FILE_HASHES.keys.toList()
+        private val TOTAL_MODEL_BYTES = FILE_SIZES.values.sum()
     }
 
     private val modelDir = File(context.filesDir, MODEL_DIR)
@@ -65,22 +71,26 @@ class OfflineArabicAsrEngine(private val context: Context) {
         check(downloading.compareAndSet(false, true)) { "تنزيل نموذج التعرف جارٍ بالفعل" }
         try {
             modelDir.mkdirs()
-            FILES.forEachIndexed { index, name ->
+            var completedBytes = 0L
+            FILES.forEach { name ->
                 val target = File(modelDir, name)
                 if (target.exists() && target.length() > 1024L &&
                     runCatching { sha256(target) == FILE_HASHES.getValue(name) }.getOrDefault(false)
-                ) return@forEachIndexed
+                ) {
+                    completedBytes += FILE_SIZES.getValue(name)
+                    onProgress(((completedBytes * 100L) / TOTAL_MODEL_BYTES).toInt().coerceIn(0, 99))
+                    return@forEach
+                }
                 if (target.exists()) target.delete()
                 val temp = File(modelDir, "$name.part")
                 val connection = (URL(BASE_URL + name).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 60000
+                    connectTimeout = 30000
+                    readTimeout = 180000
                     requestMethod = "GET"
                     instanceFollowRedirects = true
                 }
                 try {
                     check(connection.responseCode in 200..299) { "فشل تنزيل ملف النموذج: HTTP ${connection.responseCode}" }
-                    val total = connection.contentLengthLong
                     var received = 0L
                     BufferedInputStream(connection.inputStream).use { input ->
                         FileOutputStream(temp).use { output ->
@@ -90,18 +100,18 @@ class OfflineArabicAsrEngine(private val context: Context) {
                                 if (count < 0) break
                                 output.write(buffer, 0, count)
                                 received += count
-                                val local = if (total > 0) (received * 100 / total).toInt() else 0
-                                onProgress(((index * 100 + local) / FILES.size).coerceIn(0, 99))
+                                onProgress(((completedBytes + received) * 100L / TOTAL_MODEL_BYTES).toInt().coerceIn(0, 99))
                             }
                             output.fd.sync()
                         }
                     }
-                    check(temp.length() > 1024L) { "ملف النموذج فارغ أو غير مكتمل: $name" }
+                    check(temp.length() == FILE_SIZES.getValue(name)) { "حجم ملف النموذج غير صحيح: $name" }
                     check(sha256(temp) == FILE_HASHES.getValue(name)) {
                         "فشل التحقق من سلامة ملف النموذج: $name. أعد التنزيل."
                     }
                     if (target.exists()) target.delete()
                     check(temp.renameTo(target)) { "تعذر تثبيت ملف النموذج: $name" }
+                    completedBytes += FILE_SIZES.getValue(name)
                 } finally {
                     connection.disconnect()
                     if (temp.exists()) temp.delete()
