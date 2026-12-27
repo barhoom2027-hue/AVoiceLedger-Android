@@ -59,6 +59,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.ContactsContract
+import androidx.compose.ui.platform.LocalContext
 import com.example.data.CustomerEntity
 import com.example.data.ExportFormat
 import com.example.data.ExportHistoryEntity
@@ -528,6 +532,24 @@ fun CustomerEditorDialog(
     var name by remember(existing) { mutableStateOf(existing?.name.orEmpty()) }
     var phone by remember(existing) { mutableStateOf(existing?.phone.orEmpty()) }
     var notes by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }
+    val context = LocalContext.current
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        if (uri != null) runCatching {
+            val contactUri = ContactsContract.Contacts.lookupContact(context.contentResolver, uri) ?: uri
+            context.contentResolver.query(contactUri, arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID))
+                    val pickedName = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)).orEmpty()
+                    var pickedPhone = ""
+                    context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?", arrayOf(id.toString()), null)?.use { phones ->
+                        if (phones.moveToFirst()) pickedPhone = phones.getString(0).orEmpty()
+                    }
+                    if (name.isBlank()) name = pickedName
+                    if (pickedPhone.isNotBlank()) phone = pickedPhone
+                }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -547,6 +569,7 @@ fun CustomerEditorDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                androidx.compose.material3.OutlinedButton(onClick = { contactPicker.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("اختيار العميل من جهات الاتصال") }
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
