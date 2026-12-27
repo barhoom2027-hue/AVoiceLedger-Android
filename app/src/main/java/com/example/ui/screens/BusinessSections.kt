@@ -1,9 +1,15 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.speech.RecognizerIntent
+import android.Manifest
+import android.media.MediaRecorder
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -242,7 +248,7 @@ private fun CurrencyPicker(label: String, selected: String, onSelected: (String)
     }
 }
 
-/** Arabic speech recognition fills a field; saving still requires explicit review. */
+/** Records Arabic speech and sends the audio to the VoiceLedger AI transcription service. */
 @Composable
 private fun VoiceOutlinedTextField(
     value: String,
@@ -250,35 +256,132 @@ private fun VoiceOutlinedTextField(
     label: String,
     singleLine: Boolean = true,
 ) {
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-            if (!spoken.isNullOrBlank()) onValueChange(spoken.trim())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var isRecording by remember { mutableStateOf(false) }
+    var isTranscribing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    fun startRecording() {
+        try {
+            val file = File(context.cacheDir, "supplier-voice-${System.currentTimeMillis()}.m4a")
+            val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            active.setAudioSource(MediaRecorder.AudioSource.MIC)
+            active.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            active.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            active.setAudioEncodingBitRate(128000)
+            active.setAudioSamplingRate(44100)
+            active.setMaxDuration(60000)
+            active.setOutputFile(file.absolutePath)
+            active.prepare()
+            active.start()
+            recorder = active
+            recordingFile = file
+            isRecording = true
+            status = "جارٍ التسجيل... اضغط لإيقاف التسجيل"
+        } catch (error: Exception) {
+            runCatching { recorder?.release() }
+            recorder = null
+            recordingFile?.delete()
+            recordingFile = null
+            isRecording = false
+            status = "تعذر بدء التسجيل: ${error.localizedMessage ?: "تحقق من الميكروفون"}"
         }
     }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = singleLine,
-        trailingIcon = {
-            IconButton(onClick = {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-YE")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-YE")
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث لإدخال: $label")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+
+    fun stopAndTranscribe() {
+        val active = recorder ?: return
+        val file = recordingFile
+        recorder = null
+        recordingFile = null
+        isRecording = false
+        try {
+            active.stop()
+        } catch (_: Exception) {
+            file?.delete()
+            runCatching { active.release() }
+            status = "التسجيل قصير أو لم يتم التقاط صوت. أعد المحاولة."
+            return
+        }
+        runCatching { active.reset() }
+        runCatching { active.release() }
+        if (file == null || !file.exists() || file.length() <= 1000L) {
+            file?.delete()
+            status = "التسجيل قصير جداً. أعد المحاولة."
+            return
+        }
+        isTranscribing = true
+        status = "جارٍ تحويل الصوت إلى نص بالذكاء الاصطناعي..."
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    com.example.voice.VoiceLedgerAiClient.transcribeAudio(file, emptyList())
                 }
-                runCatching { launcher.launch(intent) }
-            }) {
-                Icon(Icons.Rounded.Mic, contentDescription = "إدخال صوتي: $label", tint = MaterialTheme.colorScheme.primary)
+                val transcript = result.transcript.trim()
+                if (transcript.isNotBlank()) {
+                    onValueChange(if (value.isBlank()) transcript else value.trimEnd() + " " + transcript)
+                    status = "تم تحويل الصوت إلى نص"
+                } else {
+                    status = "لم يتم استخراج نص واضح من التسجيل."
+                }
+            } catch (error: Exception) {
+                status = "تعذر التحويل بالذكاء الاصطناعي: ${error.localizedMessage ?: "تحقق من الاتصال"}"
+            } finally {
+                file.delete()
+                isTranscribing = false
             }
-        },
-    )
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startRecording() else status = "يلزم السماح باستخدام الميكروفون."
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { recorder?.stop() }
+            runCatching { recorder?.release() }
+            recordingFile?.delete()
+            recorder = null
+            recordingFile = null
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = singleLine,
+            trailingIcon = {
+                IconButton(
+                    enabled = !isTranscribing,
+                    onClick = {
+                        if (isRecording) stopAndTranscribe()
+                        else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                ) {
+                    Icon(
+                        if (isRecording) Icons.Rounded.Mic else Icons.Rounded.Mic,
+                        contentDescription = if (isRecording) "إيقاف التسجيل" else "تسجيل صوتي بالذكاء الاصطناعي",
+                        tint = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+        )
+        if (status.isNotBlank()) {
+            Text(status, style = MaterialTheme.typography.labelSmall, color = if (status.startsWith("تعذر") || status.startsWith("يلزم")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+        if (isRecording) {
+            TextButton(onClick = { stopAndTranscribe() }) { Text("إيقاف التسجيل وتحويله إلى نص") }
+        }
+    }
 }
