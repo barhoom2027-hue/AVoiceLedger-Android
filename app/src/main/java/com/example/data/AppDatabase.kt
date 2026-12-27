@@ -16,8 +16,9 @@ import androidx.room.RoomDatabase
         JournalLineEntity::class,
         SupplierEntity::class,
         SupplierPurchaseEntity::class,
+        SupplierPaymentEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -65,6 +66,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS supplier_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, supplierPurchaseId INTEGER NOT NULL, supplierId INTEGER NOT NULL, amount REAL NOT NULL, currencyCode TEXT NOT NULL DEFAULT 'YER', paymentDate INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '', FOREIGN KEY(supplierPurchaseId) REFERENCES supplier_purchases(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_supplierPurchaseId ON supplier_payments(supplierPurchaseId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_supplierId ON supplier_payments(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_paymentDate ON supplier_payments(paymentDate)")
+                db.execSQL("INSERT INTO supplier_payments(supplierPurchaseId,supplierId,amount,currencyCode,paymentDate,notes) SELECT id,supplierId,paidAmount,currencyCode,purchaseDate,'دفعة مسجلة عند إنشاء الفاتورة' FROM supplier_purchases WHERE paidAmount > 0")
+            }
+        }
+
         @Volatile private var INSTANCE: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase =
@@ -73,7 +84,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "voice_ledger_local.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }
