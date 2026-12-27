@@ -40,7 +40,7 @@ fun SupplierManagementScreen(
     onCreate: (String, String, String, String) -> Unit,
     onUpdate: (SupplierEntity, String, String, String, String) -> Unit,
     onDelete: (SupplierEntity) -> Unit,
-    onCreatePurchase: (Long, String, String, String, String, String, String) -> Unit,
+    onCreatePurchase: (Long, String, String, String, String, String, String, Long) -> Unit,
     onDeletePurchase: (com.example.data.SupplierPurchaseEntity) -> Unit,
     onRecordPayment: (Long, String, String) -> Unit,
     onClose: () -> Unit,
@@ -196,23 +196,177 @@ fun SupplierManagementScreen(
         )
     }
     purchaseSupplier?.let { supplier ->
-        AlertDialog(
-            onDismissRequest = { purchaseSupplier = null },
-            title = { Text("تسجيل بضاعة واردة • ${supplier.name}") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                VoiceOutlinedTextField(itemName, { itemName = it }, "اسم البضاعة")
-                VoiceOutlinedTextField(quantity, { quantity = it }, "الكمية")
-                VoiceOutlinedTextField(unitPrice, { unitPrice = it }, "سعر الوحدة")
-                val total = (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) * (unitPrice.replace(',', '.').toDoubleOrNull() ?: 0.0)
-                Text("الإجمالي المحسوب: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(total)}")
-                VoiceOutlinedTextField(paid, { paid = it }, "المبلغ المدفوع")
-                OutlinedTextField(purchaseCurrency, { purchaseCurrency = it.uppercase() }, label = { Text("رمز العملة (YER / SAR / USD / EUR)") }, singleLine = true)
-                VoiceOutlinedTextField(purchaseNotes, { purchaseNotes = it }, "ملاحظات", singleLine = false)
-                Text("المتبقي: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount((total - (paid.replace(',', '.').toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0))}")
-            } },
-            confirmButton = { TextButton(enabled = itemName.isNotBlank() && (quantity.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0 && (unitPrice.replace(',', '.').toDoubleOrNull() ?: -1.0) >= 0, onClick = { onCreatePurchase(supplier.id, itemName, quantity, unitPrice, paid, purchaseCurrency, purchaseNotes); purchaseSupplier = null }) { Text("حفظ التوريد") } },
-            dismissButton = { TextButton(onClick = { purchaseSupplier = null }) { Text("إلغاء") } },
+        SupplierPurchaseEntrySheet(
+            suppliers = suppliers,
+            initialSupplier = supplier,
+            currency = purchaseCurrency,
+            onDismiss = { purchaseSupplier = null },
+            onSave = { selectedSupplier, description, amount, paidAmount, currencyCode, timestamp, phone, notes ->
+                onCreatePurchase(selectedSupplier.id, description, "1", amount, paidAmount, currencyCode, notes, timestamp)
+                purchaseSupplier = null
+            },
         )
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SupplierPurchaseEntrySheet(
+    suppliers: List<SupplierEntity>,
+    initialSupplier: SupplierEntity,
+    currency: String,
+    onDismiss: () -> Unit,
+    onSave: (SupplierEntity, String, String, String, String, Long, String, String) -> Unit,
+) {
+    var selectedSupplier by remember(initialSupplier) { mutableStateOf(initialSupplier) }
+    var amount by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("") }
+    var cash by remember { mutableStateOf(true) }
+    var phone by remember(initialSupplier) { mutableStateOf(initialSupplier.phone) }
+    var notes by remember { mutableStateOf("") }
+    var selectedDate by remember { mutableStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showSupplierMenu by remember { mutableStateOf(false) }
+    val amountValue = amount.trim().replace(',', '.').toDoubleOrNull()
+    val dateLabel = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault()).format(java.util.Date(selectedDate))
+    val green = androidx.compose.ui.graphics.Color(0xFF075B4B)
+    val paleGreen = androidx.compose.ui.graphics.Color(0xFFE9F5F0)
+    val canSave = amountValue != null && amountValue > 0.0 && subject.isNotBlank()
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+                    .statusBarsPadding().navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("إضافة عملية توريد", style = MaterialTheme.typography.headlineSmall)
+                    TextButton(onClick = onDismiss) { Text("عودة") }
+                }
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    label = { Text("المبلغ ($currency) *") },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    textStyle = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                )
+                Box {
+                    OutlinedTextField(
+                        value = selectedSupplier.name,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("اسم المورد *") },
+                        trailingIcon = { TextButton(onClick = { showSupplierMenu = true }) { Text("اختيار") } },
+                        modifier = Modifier.fillMaxWidth().clickable { showSupplierMenu = true },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                    )
+                    DropdownMenu(expanded = showSupplierMenu, onDismissRequest = { showSupplierMenu = false }) {
+                        suppliers.forEach { supplier ->
+                            DropdownMenuItem(
+                                text = { Text(supplier.name) },
+                                onClick = { selectedSupplier = supplier; phone = supplier.phone; showSupplierMenu = false },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = subject,
+                    onValueChange = { subject = it },
+                    label = { Text("العملية / الموضوع") },
+                    placeholder = { Text("مثال: مواد خام، بضاعة، فاتورة توريد") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                )
+                Text("طريقة الدفع (نقداً أو آجل)", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { cash = true },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        color = if (cash) androidx.compose.ui.graphics.Color(0xFFFFF1D5) else MaterialTheme.colorScheme.surfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(if (cash) 2.dp else 1.dp, if (cash) androidx.compose.ui.graphics.Color(0xFF9B741C) else MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(Modifier.padding(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text("نقداً", style = MaterialTheme.typography.titleMedium)
+                            Text("دفع فوري / كاش", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { cash = false },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        color = if (!cash) paleGreen else MaterialTheme.colorScheme.surfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(if (!cash) 2.dp else 1.dp, if (!cash) green else MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(Modifier.padding(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text("آجل", style = MaterialTheme.typography.titleMedium)
+                            Text("على الحساب / مؤجل", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.weight(1f).height(62.dp)) {
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.Start) {
+                            Text("التاريخ", style = MaterialTheme.typography.labelSmall)
+                            Text(dateLabel)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("هاتف المورد") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                        modifier = Modifier.weight(1f),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("ملاحظات إضافية (اختياري)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 3,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth().background(paleGreen, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text("✓", color = green, style = MaterialTheme.typography.titleLarge)
+                    Text("سيُحفظ سجل التوريد محلياً ضمن حساب المورد فقط.", color = green, style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(58.dp)) { Text("إلغاء") }
+                    Button(
+                        onClick = { if (amountValue != null) onSave(selectedSupplier, subject.trim(), amountValue.toString(), if (cash) amountValue.toString() else "0", currency, selectedDate, phone, notes.trim()) },
+                        enabled = canSave,
+                        modifier = Modifier.weight(1.5f).height(58.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = green),
+                    ) { Text("موافقة وحفظ") }
+                }
+            }
+        }
+    }
+    if (showDatePicker) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = selectedDate)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = { TextButton(onClick = { picker.selectedDateMillis?.let { selectedDate = it }; showDatePicker = false }) { Text("تأكيد") } },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("إلغاء") } },
+        ) { DatePicker(state = picker) }
     }
 }
 
