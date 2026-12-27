@@ -164,22 +164,22 @@ fun SupplierManagementScreen(
             }
         }
     }
-    if (showEditor) AlertDialog(
-        onDismissRequest = { showEditor = false },
-        title = { Text(if (editing == null) "إضافة مورد" else "تعديل المورد") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            VoiceOutlinedTextField(name, { name = it }, "اسم المورد")
-            ContactPhonePickerButton { pickedName, pickedPhone ->
-                if (name.isBlank()) name = pickedName
-                if (pickedPhone.isNotBlank()) phone = pickedPhone
-            }
-            VoiceOutlinedTextField(phone, { phone = it }, "رقم الهاتف")
-            VoiceOutlinedTextField(address, { address = it }, "العنوان")
-            VoiceOutlinedTextField(notes, { notes = it }, "ملاحظات", singleLine = false)
-        } },
-        confirmButton = { TextButton(onClick = { if (editing == null) onCreate(name, phone, address, notes) else onUpdate(editing!!, name, phone, address, notes); showEditor = false }) { Text("حفظ") } },
-        dismissButton = { TextButton(onClick = { showEditor = false }) { Text("إلغاء") } },
-    )
+    if (showEditor) {
+        PartyEditorDialog(
+            title = if (editing == null) "إضافة مورد" else "تعديل المورد",
+            initialName = name,
+            initialPhone = phone,
+            initialAddress = address,
+            initialNotes = notes,
+            showAddress = true,
+            onDismiss = { showEditor = false },
+            onConfirm = { newName, newPhone, newAddress, newNotes ->
+                if (editing == null) onCreate(newName, newPhone, newAddress, newNotes)
+                else onUpdate(editing!!, newName, newPhone, newAddress, newNotes)
+                showEditor = false
+            },
+        )
+    }
     paymentPurchase?.let { purchase ->
         AlertDialog(
             onDismissRequest = { paymentPurchase = null },
@@ -411,6 +411,70 @@ private fun VoiceOutlinedTextField(
         }
         if (isRecording) {
             TextButton(onClick = { stopAndTranscribe() }) { Text("إيقاف التسجيل وتحويله إلى نص") }
+        }
+    }
+}
+
+
+/**
+ * Shared editor used by customer and supplier records so both forms keep the
+ * same layout, spacing, voice-entry controls and contact-picker behaviour.
+ * Persistence remains in the caller, keeping customer and supplier records separate.
+ */
+@Composable
+fun PartyEditorDialog(
+    title: String,
+    initialName: String = "",
+    initialPhone: String = "",
+    initialAddress: String = "",
+    initialNotes: String = "",
+    showAddress: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, phone: String, address: String, notes: String) -> Unit,
+) {
+    var name by remember(title, initialName, initialPhone, initialAddress, initialNotes) { mutableStateOf(initialName) }
+    var phone by remember(title, initialName, initialPhone, initialAddress, initialNotes) { mutableStateOf(initialPhone) }
+    var address by remember(title, initialName, initialPhone, initialAddress, initialNotes) { mutableStateOf(initialAddress) }
+    var notes by remember(title, initialName, initialPhone, initialAddress, initialNotes) { mutableStateOf(initialNotes) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.94f),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 680.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+                VoiceOutlinedTextField(name, { name = it }, "الاسم")
+                ContactPhonePickerButton { pickedName, pickedPhone ->
+                    if (name.isBlank()) name = pickedName
+                    if (pickedPhone.isNotBlank()) phone = pickedPhone
+                }
+                VoiceOutlinedTextField(phone, { phone = it }, "رقم الهاتف")
+                if (showAddress) VoiceOutlinedTextField(address, { address = it }, "العنوان")
+                VoiceOutlinedTextField(notes, { notes = it }, "ملاحظات", singleLine = false)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp, androidx.compose.ui.Alignment.End),
+                ) {
+                    TextButton(onClick = onDismiss) { Text("إلغاء") }
+                    TextButton(
+                        enabled = name.isNotBlank(),
+                        onClick = { onConfirm(name.trim(), phone.trim(), address.trim(), notes.trim()) },
+                    ) { Text("حفظ") }
+                }
+            }
         }
     }
 }
