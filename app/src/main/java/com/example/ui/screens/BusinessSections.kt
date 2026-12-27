@@ -201,7 +201,7 @@ fun SupplierManagementScreen(
             initialSupplier = supplier,
             currency = purchaseCurrency,
             onDismiss = { purchaseSupplier = null },
-            onSave = { selectedSupplier, description, amount, paidAmount, currencyCode, timestamp, phone, notes ->
+            onSave = { selectedSupplier, description, amount, paidAmount, currencyCode, timestamp, notes ->
                 onCreatePurchase(selectedSupplier.id, description, "1", amount, paidAmount, currencyCode, notes, timestamp)
                 purchaseSupplier = null
             },
@@ -217,7 +217,7 @@ private fun SupplierPurchaseEntrySheet(
     initialSupplier: SupplierEntity,
     currency: String,
     onDismiss: () -> Unit,
-    onSave: (SupplierEntity, String, String, String, String, Long, String, String) -> Unit,
+    onSave: (SupplierEntity, String, String, String, String, Long, String) -> Unit,
 ) {
     var selectedSupplier by remember(initialSupplier) { mutableStateOf(initialSupplier) }
     var amount by remember { mutableStateOf("") }
@@ -351,7 +351,7 @@ private fun SupplierPurchaseEntrySheet(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(58.dp)) { Text("إلغاء") }
                     Button(
-                        onClick = { if (amountValue != null) onSave(selectedSupplier, subject.trim(), amountValue.toString(), if (cash) amountValue.toString() else "0", currency, selectedDate, phone, notes.trim()) },
+                        onClick = { if (amountValue != null) onSave(selectedSupplier, subject.trim(), amountValue.toString(), if (cash) amountValue.toString() else "0", currency, selectedDate, notes.trim()) },
                         enabled = canSave,
                         modifier = Modifier.weight(1.5f).height(58.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = green),
