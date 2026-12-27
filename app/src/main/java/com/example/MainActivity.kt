@@ -48,7 +48,7 @@ import com.example.data.ExportFormat
 import com.example.export.ExportManager
 import com.example.ui.LedgerViewModel
 import com.example.ui.UiEvent
-import com.example.ui.components.CustomerEditorDialog
+import com.example.ui.screens.PartyEditorDialog
 import com.example.ui.components.ExportSheet
 import com.example.ui.components.RecordApprovalSheet
 import com.example.ui.components.SettingsSheet
@@ -406,17 +406,22 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     }
 
     if (showNewCustomerDialog) {
-        CustomerEditorDialog(
-            existing = null,
-            onConfirm = viewModel::createCustomer,
+        PartyEditorDialog(
+            title = "إضافة عميل",
+            showAddress = false,
+            onConfirm = { name, phone, _, notes -> viewModel.createCustomer(name, phone, notes) },
             onDismiss = viewModel::dismissNewCustomerDialog,
         )
     }
 
     editingCustomer?.let { customer ->
-        CustomerEditorDialog(
-            existing = customer,
-            onConfirm = { name, phone, notes -> viewModel.updateCustomer(customer, name, phone, notes) },
+        PartyEditorDialog(
+            title = "تعديل بيانات العميل",
+            initialName = customer.name,
+            initialPhone = customer.phone,
+            initialNotes = customer.notes,
+            showAddress = false,
+            onConfirm = { name, phone, _, notes -> viewModel.updateCustomer(customer, name, phone, notes) },
             onDismiss = viewModel::dismissEditCustomerDialog,
         )
     }
