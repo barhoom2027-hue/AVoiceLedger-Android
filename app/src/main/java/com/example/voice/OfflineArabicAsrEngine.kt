@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
@@ -28,18 +29,36 @@ class OfflineArabicAsrEngine(private val context: Context) {
         private const val SAMPLE_RATE = 16000
         private const val MODEL_DIR = "offline-whisper-tiny"
         private const val BASE_URL =
-            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/"
-        private val FILES = listOf(
-            "tiny-encoder.int8.onnx",
-            "tiny-decoder.int8.onnx",
-            "tiny-tokens.txt",
+            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c/"
+        private val FILE_HASHES = linkedMapOf(
+            "tiny-encoder.int8.onnx" to "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
+            "tiny-decoder.int8.onnx" to "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
+            "tiny-tokens.txt" to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
         )
+        private val FILES = FILE_HASHES.keys.toList()
     }
 
     private val modelDir = File(context.filesDir, MODEL_DIR)
     private val downloading = AtomicBoolean(false)
 
-    fun isModelReady(): Boolean = FILES.all { File(modelDir, it).let { f -> f.exists() && f.length() > 1024L } }
+    fun isModelReady(): Boolean = FILES.all { name ->
+        val file = File(modelDir, name)
+        file.isFile && file.length() > 1024L &&
+            runCatching { sha256(file) == FILE_HASHES.getValue(name) }.getOrDefault(false)
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     fun ensureModel(onProgress: (Int) -> Unit = {}): Boolean {
         if (isModelReady()) return true
@@ -48,7 +67,10 @@ class OfflineArabicAsrEngine(private val context: Context) {
             modelDir.mkdirs()
             FILES.forEachIndexed { index, name ->
                 val target = File(modelDir, name)
-                if (target.exists() && target.length() > 1024L) return@forEachIndexed
+                if (target.exists() && target.length() > 1024L &&
+                    runCatching { sha256(target) == FILE_HASHES.getValue(name) }.getOrDefault(false)
+                ) return@forEachIndexed
+                if (target.exists()) target.delete()
                 val temp = File(modelDir, "$name.part")
                 val connection = (URL(BASE_URL + name).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20000
@@ -75,6 +97,9 @@ class OfflineArabicAsrEngine(private val context: Context) {
                         }
                     }
                     check(temp.length() > 1024L) { "ملف النموذج فارغ أو غير مكتمل: $name" }
+                    check(sha256(temp) == FILE_HASHES.getValue(name)) {
+                        "فشل التحقق من سلامة ملف النموذج: $name. أعد التنزيل."
+                    }
                     if (target.exists()) target.delete()
                     check(temp.renameTo(target)) { "تعذر تثبيت ملف النموذج: $name" }
                 } finally {
