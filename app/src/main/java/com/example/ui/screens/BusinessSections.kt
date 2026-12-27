@@ -27,6 +27,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.CurrencyRateEntity
 import com.example.data.SupplierEntity
 import com.example.data.SupportedCurrencies
+import com.example.ui.components.ContactPhonePickerButton
 
 @Composable
 fun SupplierManagementScreen(
@@ -157,6 +158,10 @@ fun SupplierManagementScreen(
         title = { Text(if (editing == null) "إضافة مورد" else "تعديل المورد") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             VoiceOutlinedTextField(name, { name = it }, "اسم المورد")
+            ContactPhonePickerButton { pickedName, pickedPhone ->
+                if (name.isBlank()) name = pickedName
+                if (pickedPhone.isNotBlank()) phone = pickedPhone
+            }
             VoiceOutlinedTextField(phone, { phone = it }, "رقم الهاتف")
             VoiceOutlinedTextField(address, { address = it }, "العنوان")
             VoiceOutlinedTextField(notes, { notes = it }, "ملاحظات", singleLine = false)
