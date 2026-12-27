@@ -33,12 +33,14 @@ import com.example.ui.components.ContactPhonePickerButton
 fun SupplierManagementScreen(
     suppliers: List<SupplierEntity>,
     purchases: List<com.example.data.SupplierPurchaseEntity>,
+    payments: List<com.example.data.SupplierPaymentEntity>,
     currency: String,
     onCreate: (String, String, String, String) -> Unit,
     onUpdate: (SupplierEntity, String, String, String, String) -> Unit,
     onDelete: (SupplierEntity) -> Unit,
     onCreatePurchase: (Long, String, String, String, String, String, String) -> Unit,
     onDeletePurchase: (com.example.data.SupplierPurchaseEntity) -> Unit,
+    onRecordPayment: (Long, String, String) -> Unit,
     onClose: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<SupplierEntity?>(null) }
@@ -56,6 +58,9 @@ fun SupplierManagementScreen(
     var paid by remember { mutableStateOf("0") }
     var purchaseCurrency by remember { mutableStateOf("YER") }
     var purchaseNotes by remember { mutableStateOf("") }
+    var paymentPurchase by remember { mutableStateOf<com.example.data.SupplierPurchaseEntity?>(null) }
+    var paymentAmount by remember { mutableStateOf("") }
+    var paymentNotes by remember { mutableStateOf("") }
 
     val visible = suppliers.filter { s ->
         (s.name.contains(query, true) || s.phone.contains(query, true)) &&
@@ -133,9 +138,16 @@ fun SupplierManagementScreen(
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("${purchase.itemName} • ${purchase.quantity}", style = MaterialTheme.typography.bodyMedium)
-                                                Text("الإجمالي ${purchase.totalAmount} • مدفوع ${purchase.paidAmount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("التاريخ: ${java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault()).format(java.util.Date(purchase.purchaseDate))}", style = MaterialTheme.typography.labelSmall)
+                                                Text("الإجمالي ${purchase.totalAmount} • مدفوع ${purchase.paidAmount} • متبقي ${purchase.remainingAmount} ${purchase.currencyCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                payments.filter { it.supplierPurchaseId == purchase.id }.forEach { payment ->
+                                                    Text("تسديد ${payment.amount} ${payment.currencyCode} بتاريخ ${java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault()).format(java.util.Date(payment.paymentDate))}", style = MaterialTheme.typography.labelSmall, color = deepGreen)
+                                                }
                                             }
-                                            TextButton(onClick = { onDeletePurchase(purchase) }) { Text("حذف") }
+                                            Column {
+                                                if (purchase.remainingAmount > 0.000001) TextButton(onClick = { paymentPurchase = purchase; paymentAmount = ""; paymentNotes = "" }) { Text("تسديد") }
+                                                TextButton(onClick = { onDeletePurchase(purchase) }) { Text("حذف") }
+                                            }
                                         }
                                     }
                                     if (rows.size > 3) Text("و ${rows.size - 3} فواتير أخرى", style = MaterialTheme.typography.labelSmall)
@@ -169,6 +181,19 @@ fun SupplierManagementScreen(
         confirmButton = { TextButton(onClick = { if (editing == null) onCreate(name, phone, address, notes) else onUpdate(editing!!, name, phone, address, notes); showEditor = false }) { Text("حفظ") } },
         dismissButton = { TextButton(onClick = { showEditor = false }) { Text("إلغاء") } },
     )
+    paymentPurchase?.let { purchase ->
+        AlertDialog(
+            onDismissRequest = { paymentPurchase = null },
+            title = { Text("تسجيل تسديد • ${purchase.itemName}") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("المتبقي: ${com.example.voice.ArabicVoiceParser.formatDisplayAmount(purchase.remainingAmount)} ${purchase.currencyCode}")
+                VoiceOutlinedTextField(paymentAmount, { paymentAmount = it }, "مبلغ التسديد")
+                VoiceOutlinedTextField(paymentNotes, { paymentNotes = it }, "ملاحظات")
+            } },
+            confirmButton = { TextButton(enabled = (paymentAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0, onClick = { onRecordPayment(purchase.id, paymentAmount, paymentNotes); paymentPurchase = null }) { Text("حفظ التسديد") } },
+            dismissButton = { TextButton(onClick = { paymentPurchase = null }) { Text("إلغاء") } },
+        )
+    }
     purchaseSupplier?.let { supplier ->
         AlertDialog(
             onDismissRequest = { purchaseSupplier = null },
