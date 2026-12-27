@@ -33,6 +33,17 @@ interface LedgerDao {
     suspend fun updateSupplierPurchase(purchase: SupplierPurchaseEntity)
     @Delete
     suspend fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity)
+    @Query("SELECT * FROM supplier_purchases WHERE id = :purchaseId LIMIT 1")
+    suspend fun getSupplierPurchaseById(purchaseId: Long): SupplierPurchaseEntity?
+    @Query("SELECT * FROM supplier_payments ORDER BY paymentDate DESC, id DESC")
+    fun observeSupplierPayments(): Flow<List<SupplierPaymentEntity>>
+    @Query("SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplierPurchaseId = :purchaseId")
+    suspend fun getPaymentsTotal(purchaseId: Long): Double
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSupplierPayment(payment: SupplierPaymentEntity): Long
+    @Query("UPDATE supplier_purchases SET paidAmount = paidAmount + :amount WHERE id = :purchaseId")
+    suspend fun addPaidAmount(purchaseId: Long, amount: Double)
+
     @Query("SELECT COUNT(*) FROM supplier_purchases WHERE supplierId = :supplierId")
     suspend fun countSupplierPurchases(supplierId: Long): Int
 
