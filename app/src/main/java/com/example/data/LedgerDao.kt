@@ -10,43 +10,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
-    @Query("SELECT * FROM suppliers ORDER BY updatedAt DESC, name ASC")
-    fun observeAllSuppliers(): Flow<List<SupplierEntity>>
-    @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
-    suspend fun getSupplierById(supplierId: Long): SupplierEntity?
-    @Query("SELECT * FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
-    suspend fun findSupplierByExactName(name: String): SupplierEntity?
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertSupplier(supplier: SupplierEntity): Long
-    @Update
-    suspend fun updateSupplier(supplier: SupplierEntity)
-    @Delete
-    suspend fun deleteSupplier(supplier: SupplierEntity)
-
-    @Query("SELECT * FROM supplier_purchases ORDER BY purchaseDate DESC, id DESC")
-    fun observeAllSupplierPurchases(): Flow<List<SupplierPurchaseEntity>>
-    @Query("SELECT * FROM supplier_purchases WHERE supplierId = :supplierId ORDER BY purchaseDate DESC, id DESC")
-    fun observeSupplierPurchases(supplierId: Long): Flow<List<SupplierPurchaseEntity>>
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertSupplierPurchase(purchase: SupplierPurchaseEntity): Long
-    @Update
-    suspend fun updateSupplierPurchase(purchase: SupplierPurchaseEntity)
-    @Delete
-    suspend fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity)
-    @Query("SELECT * FROM supplier_purchases WHERE id = :purchaseId LIMIT 1")
-    suspend fun getSupplierPurchaseById(purchaseId: Long): SupplierPurchaseEntity?
-    @Query("SELECT * FROM supplier_payments ORDER BY paymentDate DESC, id DESC")
-    fun observeSupplierPayments(): Flow<List<SupplierPaymentEntity>>
-    @Query("SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplierPurchaseId = :purchaseId")
-    suspend fun getPaymentsTotal(purchaseId: Long): Double
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertSupplierPayment(payment: SupplierPaymentEntity): Long
-    @Query("UPDATE supplier_purchases SET paidAmount = paidAmount + :amount WHERE id = :purchaseId")
-    suspend fun addPaidAmount(purchaseId: Long, amount: Double)
-
-    @Query("SELECT COUNT(*) FROM supplier_purchases WHERE supplierId = :supplierId")
-    suspend fun countSupplierPurchases(supplierId: Long): Int
-
     @Query("SELECT * FROM customers ORDER BY updatedAt DESC")
     fun observeAllCustomers(): Flow<List<CustomerEntity>>
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
