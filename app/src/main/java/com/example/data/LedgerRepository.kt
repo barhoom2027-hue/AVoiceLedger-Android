@@ -105,7 +105,7 @@ class LedgerRepository(private val dao: LedgerDao) {
 
     fun observeSupplierPurchases(supplierId: Long): Flow<List<SupplierPurchaseEntity>> = dao.observeSupplierPurchases(supplierId)
 
-    suspend fun createSupplierPurchase(supplierId: Long, itemName: String, quantity: Double, unitPrice: Double, paidAmount: Double, currencyCode: String, notes: String): Long {
+    suspend fun createSupplierPurchase(supplierId: Long, itemName: String, quantity: Double, unitPrice: Double, paidAmount: Double, currencyCode: String, notes: String, timestamp: Long = System.currentTimeMillis()): Long {
         require(dao.getSupplierById(supplierId) != null) { "المورد غير موجود" }
         require(itemName.isNotBlank()) { "اسم البضاعة مطلوب" }
         require(quantity > 0.0 && quantity.isFinite()) { "الكمية غير صحيحة" }
@@ -113,7 +113,7 @@ class LedgerRepository(private val dao: LedgerDao) {
         val total = quantity * unitPrice
         require(total.isFinite() && total > 0.0) { "إجمالي الفاتورة غير صحيح" }
         require(paidAmount >= 0.0 && paidAmount <= total && paidAmount.isFinite()) { "المبلغ المدفوع يجب ألا يتجاوز الإجمالي" }
-        return dao.insertSupplierPurchase(SupplierPurchaseEntity(supplierId=supplierId, itemName=itemName.trim(), quantity=quantity, unitPrice=unitPrice, totalAmount=total, paidAmount=paidAmount, currencyCode=currencyCode.uppercase(), notes=notes.trim()))
+        return dao.insertSupplierPurchase(SupplierPurchaseEntity(supplierId=supplierId, itemName=itemName.trim(), quantity=quantity, unitPrice=unitPrice, totalAmount=total, paidAmount=paidAmount, currencyCode=currencyCode.uppercase(), purchaseDate=timestamp, notes=notes.trim()))
     }
 
     suspend fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity) = dao.deleteSupplierPurchase(purchase)
