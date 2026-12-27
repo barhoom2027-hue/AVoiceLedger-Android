@@ -425,7 +425,8 @@ fun VoiceCaptureSheet(
                                     }
                                     val audioPath = if (
                                         task.status == AudioTranscriptionStatus.READY ||
-                                        task.status == AudioTranscriptionStatus.FAILED
+                                        task.status == AudioTranscriptionStatus.FAILED ||
+                                        task.status == AudioTranscriptionStatus.COMPLETED
                                     ) onGetAudioPath(task.id) else null
                                     if (audioPath != null || task.status != AudioTranscriptionStatus.PROCESSING) {
                                         Row(
