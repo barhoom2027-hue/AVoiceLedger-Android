@@ -467,17 +467,13 @@ fun VoiceCaptureSheet(
                                                     Text(if (playingTaskId == task.id) "إيقاف الاستماع" else "استماع قبل التحويل")
                                                 }
                                             }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    if (playingTaskId == task.id) {
-                                                        previewPlayer.value?.release()
-                                                        previewPlayer.value = null
-                                                        playingTaskId = null
-                                                    }
-                                                    onDeleteTranscription(task.id)
-                                                },
+                                            Text(
+                                                "التسجيل محفوظ ولن يُحذف قبل تأكيد العملية",
                                                 modifier = Modifier.weight(1f),
-                                            ) { Text("حذف التسجيل") }
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                textAlign = TextAlign.Center,
+                                            )
                                         }
                                     }
                                     if (task.status == AudioTranscriptionStatus.PROCESSING) {
