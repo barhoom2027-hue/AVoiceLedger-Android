@@ -55,7 +55,6 @@ import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VoiceCaptureSheet
 import com.example.ui.screens.CustomerDetailScreen
 import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.SupplierManagementScreen
 import com.example.ui.screens.CurrencyManagementScreen
 import com.example.ui.theme.VoiceLedgerTheme
 import java.io.File
@@ -87,7 +86,6 @@ class MainActivity : ComponentActivity() {
 private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     var showExitDialog by remember { mutableStateOf(false) }
-    var showSuppliersScreen by remember { mutableStateOf(false) }
     var showCurrencyScreen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -102,9 +100,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     val stats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val customers by viewModel.filteredCustomerSummaries.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
-    val allSuppliers by viewModel.allSuppliers.collectAsStateWithLifecycle()
-    val supplierPurchases by viewModel.supplierPurchases.collectAsStateWithLifecycle()
-    val supplierPayments by viewModel.supplierPayments.collectAsStateWithLifecycle()
     val currencyRates by viewModel.currencyRates.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val customerFilter by viewModel.customerFilter.collectAsStateWithLifecycle()
@@ -187,7 +182,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
 
     BackHandler(enabled = true) {
         when {
-            showSuppliersScreen -> showSuppliersScreen = false
             showCurrencyScreen -> showCurrencyScreen = false
             showVoiceSheet -> viewModel.dismissVoiceCapture()
             activeDraft != null -> viewModel.dismissDraft()
@@ -226,7 +220,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenNewCustomer = viewModel::openNewCustomerDialog,
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
-                        onOpenSuppliers = { showSuppliersScreen = true },
                         onOpenCurrency = { showCurrencyScreen = true },
                         modifier = Modifier
                             .weight(0.45f)
@@ -308,7 +301,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenNewCustomer = viewModel::openNewCustomerDialog,
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
-                        onOpenSuppliers = { showSuppliersScreen = true },
                         onOpenCurrency = { showCurrencyScreen = true },
                     )
                 }
@@ -316,21 +308,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         }
     }
 
-    if (showSuppliersScreen) {
-        SupplierManagementScreen(
-            suppliers = allSuppliers,
-            purchases = supplierPurchases,
-            payments = supplierPayments,
-            currency = currency,
-            onCreate = viewModel::createSupplier,
-            onUpdate = viewModel::updateSupplier,
-            onDelete = viewModel::deleteSupplier,
-            onCreatePurchase = viewModel::createSupplierPurchase,
-            onDeletePurchase = viewModel::deleteSupplierPurchase,
-            onRecordPayment = viewModel::recordSupplierPayment,
-            onClose = { showSuppliersScreen = false },
-        )
-    }
 
     if (showCurrencyScreen) {
         CurrencyManagementScreen(
