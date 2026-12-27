@@ -223,6 +223,22 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val supplierPurchases: StateFlow<List<SupplierPurchaseEntity>> = repository.supplierPurchases
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val supplierPayments: StateFlow<List<com.example.data.SupplierPaymentEntity>> = repository.supplierPayments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun recordSupplierPayment(purchaseId: Long, amountText: String, notes: String = "") {
+        val amount = amountText.trim().replace(',', '.').toDoubleOrNull()
+        if (amount == null || amount <= 0.0) {
+            _events.tryEmit(UiEvent.ShowMessage("أدخل مبلغ تسديد صحيحاً"))
+            return
+        }
+        viewModelScope.launch {
+            runCatching { repository.recordSupplierPayment(purchaseId, amount, notes) }
+                .onSuccess { _events.tryEmit(UiEvent.ShowMessage("تم تسجيل دفعة التسديد")) }
+                .onFailure { _events.tryEmit(UiEvent.ShowMessage(it.message ?: "تعذر تسجيل التسديد")) }
+        }
+    }
+
     fun createSupplierPurchase(supplierId: Long, itemName: String, quantityText: String, unitPriceText: String, paidText: String, currencyCode: String, notes: String) {
         val quantity = quantityText.trim().replace(',', '.').toDoubleOrNull()
         val unitPrice = unitPriceText.trim().replace(',', '.').toDoubleOrNull()
