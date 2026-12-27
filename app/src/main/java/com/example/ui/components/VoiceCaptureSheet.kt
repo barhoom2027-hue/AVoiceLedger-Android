@@ -485,8 +485,8 @@ fun VoiceCaptureSheet(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                         Text(
-                                            if (task.progress >= 90) "اكتمل الرفع، جارٍ تحليل التسجيل بالذكاء الاصطناعي"
-                                            else "رفع التسجيل: ${task.progress}%",
+                                            if (task.progress >= 99) "اكتمل تجهيز النموذج، جارٍ تحويل الكلام محلياً على الجهاز"
+                                            else "تنزيل وتجهيز نموذج التعرف الصوتي لأول مرة: ${task.progress}%",
                                             style = MaterialTheme.typography.labelSmall,
                                         )
                                     }
