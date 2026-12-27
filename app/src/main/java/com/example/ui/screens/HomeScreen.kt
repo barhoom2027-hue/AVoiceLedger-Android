@@ -89,7 +89,6 @@ fun HomeScreen(
     onOpenNewCustomer: () -> Unit,
     onOpenExportAll: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenSuppliers: () -> Unit = {},
     onOpenCurrency: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -175,7 +174,6 @@ fun HomeScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenSuppliers, modifier = Modifier.weight(1f)) { Text("الموردون") }
                     OutlinedButton(onClick = onOpenCurrency, modifier = Modifier.weight(1f)) { Text("تحويل العملات") }
                 }
             }
