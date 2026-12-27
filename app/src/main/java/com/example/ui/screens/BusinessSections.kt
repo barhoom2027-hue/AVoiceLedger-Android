@@ -134,7 +134,7 @@ fun SupplierManagementScreen(
                                 }
                                 if (rows.isNotEmpty()) {
                                     HorizontalDivider()
-                                    rows.take(3).forEach { purchase ->
+                                    rows.forEach { purchase ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Column(Modifier.weight(1f)) {
                                                 Text("${purchase.itemName} • ${purchase.quantity}", style = MaterialTheme.typography.bodyMedium)
@@ -150,7 +150,6 @@ fun SupplierManagementScreen(
                                             }
                                         }
                                     }
-                                    if (rows.size > 3) Text("و ${rows.size - 3} فواتير أخرى", style = MaterialTheme.typography.labelSmall)
                                 } else Text("لا توجد توريدات مسجلة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     TextButton(onClick = { purchaseSupplier = supplier; itemName = ""; quantity = ""; unitPrice = ""; paid = "0"; purchaseCurrency = "YER"; purchaseNotes = "" }) { Text("+ بضاعة واردة") }
