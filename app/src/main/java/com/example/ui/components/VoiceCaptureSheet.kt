@@ -501,7 +501,7 @@ fun VoiceCaptureSheet(
                                     val completedTranscript = task.transcript
                                     if (task.status == AudioTranscriptionStatus.COMPLETED && !completedTranscript.isNullOrBlank()) {
                                         Text(
-                                            "النص المستخرج — التسجيل محفوظ حتى تأكيد العملية:",
+                                            "اكتمل استخراج النص. التسجيل الأصلي محفوظ ولن يُحذف قبل تأكيد العملية.",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
