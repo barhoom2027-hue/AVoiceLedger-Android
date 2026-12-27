@@ -83,6 +83,8 @@ data class RecordEditorDraft(
     val analysisSource: AnalysisSource = AnalysisSource.NOT_APPLICABLE,
     val aiModel: String? = null,
     val analysisError: String? = null,
+    // Keep the source recording until the user explicitly approves the transaction.
+    val audioTaskId: String? = null,
 )
 
 data class ExportResultReady(
@@ -392,8 +394,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                     updateTranscriptionTask(task.id) {
                                         it.copy(status = AudioTranscriptionStatus.COMPLETED, progress = 100, transcript = result.transcript, error = null)
                                     }
-                                    audioFile.delete()
-                                    transcriptionFiles.remove(task.id)
+                                    // Keep the original audio available during review. It is deleted only
+                                    // after approveAndSaveDraft() successfully saves the transaction.
                                 }
                             } catch (error: Exception) {
                                 updateTranscriptionTask(task.id) {
@@ -414,7 +416,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _transcriptionTasks.update { tasks -> tasks.map { if (it.id == id) transform(it) else it } }
     }
 
-    fun processTranscriptForApproval(rawText: String) {
+    fun processTranscriptForApproval(rawText: String, audioTaskId: String? = null) {
         val clean = rawText.trim()
         if (clean.isEmpty()) {
             _events.tryEmit(UiEvent.ShowMessage("يرجى نطق أو كتابة العملية أولاً"))
@@ -425,46 +427,67 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _showVoiceSheet.value = false
 
         viewModelScope.launch {
-            val fallback = ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
+            // Show a usable draft immediately using the local parser; AI enhancement runs in background.
+            val fallback = withContext(Dispatchers.Default) {
+                ArabicVoiceParser.parse(clean, allCustomers.value, fixed)
+            }
+            val initialDraft = RecordEditorDraft(
+                customerIdHint = fallback.matchedCustomerId,
+                customerName = fallback.customerName,
+                subject = fallback.subject,
+                amountText = fallback.amountText,
+                type = fallback.type,
+                paymentMethod = fallback.paymentMethod,
+                isVoiceEntry = true,
+                rawTranscript = clean,
+                timestamp = System.currentTimeMillis(),
+                lockCustomer = fixed != null,
+                showConfidenceHint = true,
+                analysisSource = AnalysisSource.LOCAL,
+                audioTaskId = audioTaskId,
+            )
+            _activeDraft.value = initialDraft
+
             try {
-                val ai = withContext(Dispatchers.IO) { VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name }) }
-                val matched = fixed ?: allCustomers.value.firstOrNull {
-                    ai.customerName?.trim()?.equals(it.name.trim(), ignoreCase = true) == true
+                val ai = withContext(Dispatchers.IO) {
+                    VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name })
                 }
-                val type = when (ai.direction) {
-                    "له" -> TransactionType.CREDIT
-                    "عليه" -> TransactionType.DEBIT
-                    else -> fallback.type
+                // Do not overwrite the user's edits if they have already started reviewing the draft.
+                if (_activeDraft.value == initialDraft) {
+                    val matched = fixed ?: allCustomers.value.firstOrNull {
+                        ai.customerName?.trim()?.equals(it.name.trim(), ignoreCase = true) == true
+                    }
+                    val type = when (ai.direction) {
+                        "له" -> TransactionType.CREDIT
+                        "عليه" -> TransactionType.DEBIT
+                        else -> fallback.type
+                    }
+                    val payment = when (ai.paymentType) {
+                        "آجل" -> PaymentMethod.DEFERRED
+                        "نقداً" -> PaymentMethod.CASH
+                        else -> fallback.paymentMethod
+                    }
+                    _activeDraft.value = initialDraft.copy(
+                        customerIdHint = matched?.id ?: fallback.matchedCustomerId,
+                        customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
+                        subject = ai.description.orEmpty().ifBlank { fallback.subject },
+                        amountText = ai.amount?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
+                        type = type,
+                        paymentMethod = payment,
+                        rawTranscript = ai.transcript.ifBlank { clean },
+                        showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
+                        analysisSource = AnalysisSource.GEMINI,
+                        aiModel = ai.model,
+                        analysisError = null,
+                    )
                 }
-                val payment = when (ai.paymentType) {
-                    "آجل" -> PaymentMethod.DEFERRED
-                    "نقداً" -> PaymentMethod.CASH
-                    else -> fallback.paymentMethod
-                }
-                _activeDraft.value = RecordEditorDraft(
-                    customerIdHint = matched?.id ?: fallback.matchedCustomerId,
-                    customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
-                    subject = ai.description.orEmpty().ifBlank { fallback.subject },
-                    amountText = ai.amount?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
-                    type = type, paymentMethod = payment, isVoiceEntry = true,
-                    rawTranscript = ai.transcript.ifBlank { clean },
-                    timestamp = System.currentTimeMillis(), lockCustomer = fixed != null,
-                    showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
-                    analysisSource = AnalysisSource.GEMINI,
-                    aiModel = ai.model,
-                )
             } catch (error: Exception) {
-                _activeDraft.value = RecordEditorDraft(
-                    customerIdHint = fallback.matchedCustomerId, customerName = fallback.customerName,
-                    subject = fallback.subject, amountText = fallback.amountText,
-                    type = fallback.type, paymentMethod = fallback.paymentMethod,
-                    isVoiceEntry = true, rawTranscript = clean, timestamp = System.currentTimeMillis(),
-                    lockCustomer = fixed != null, showConfidenceHint = true,
-                    analysisSource = AnalysisSource.LOCAL,
-                    aiModel = null,
-                    analysisError = (error.localizedMessage ?: error.javaClass.simpleName).take(240),
-                )
-                _events.tryEmit(UiEvent.ShowMessage("تعذر تحليل العملية بالذكاء الاصطناعي: ${(error.localizedMessage ?: error.javaClass.simpleName).take(160)}"))
+                if (_activeDraft.value == initialDraft) {
+                    _activeDraft.value = initialDraft.copy(
+                        analysisError = (error.localizedMessage ?: error.javaClass.simpleName).take(240),
+                    )
+                }
+                _events.tryEmit(UiEvent.ShowMessage("تم عرض النص بالتحليل المحلي؛ تعذر إكمال تحليل الذكاء الاصطناعي. يمكنك مراجعة البيانات وتعديلها."))
             }
         }
     }
@@ -549,6 +572,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 timestamp = draft.timestamp,
                 currencyCode = com.example.data.currencyCodeForSymbol(currency.value),
             )
+            // The recording is removed only after the transaction save has completed successfully.
+            draft.audioTaskId?.let { taskId ->
+                transcriptionFiles.remove(taskId)?.delete()
+                _transcriptionTasks.update { tasks -> tasks.filterNot { it.id == taskId } }
+            }
             _activeDraft.value = null
             val actionMsg = if (draft.editingTransactionId != null) {
                 "تم تحديث السجل بنجاح"
