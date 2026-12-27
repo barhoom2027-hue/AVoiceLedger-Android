@@ -328,7 +328,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
             onStartTranscription = viewModel::startAudioTranscription,
             onGetAudioPath = viewModel::getTranscriptionAudioPath,
             onDeleteTranscription = viewModel::deleteTranscriptionTask,
-            onSubmitTranscript = viewModel::processTranscriptForApproval,
+            onSubmitTranscript = { text, taskId -> viewModel.processTranscriptForApproval(text, taskId) },
             onDismiss = viewModel::dismissVoiceCapture,
         )
     }
