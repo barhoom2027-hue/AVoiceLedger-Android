@@ -88,7 +88,7 @@ fun VoiceCaptureSheet(
     onStartTranscription: (String?) -> Unit,
     onGetAudioPath: (String) -> String?,
     onDeleteTranscription: (String) -> Unit,
-    onSubmitTranscript: (String) -> Unit,
+    onSubmitTranscript: (String, String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -125,7 +125,7 @@ fun VoiceCaptureSheet(
     // Automatically route successful voice capture straight into the Approval & Edit confirmation sheet!
     LaunchedEffect(speechState) {
         if (speechState is SpeechUiState.Success) {
-            onSubmitTranscript(speechState.finalText)
+            onSubmitTranscript(speechState.finalText, null)
         }
     }
 
@@ -500,13 +500,17 @@ fun VoiceCaptureSheet(
                                     val completedTranscript = task.transcript
                                     if (task.status == AudioTranscriptionStatus.COMPLETED && !completedTranscript.isNullOrBlank()) {
                                         Text(
+                                            "النص المستخرج — التسجيل محفوظ حتى تأكيد العملية:",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
                                             completedTranscript,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 4,
                                         )
                                         Button(
-                                            onClick = { onSubmitTranscript(completedTranscript) },
+                                            onClick = { onSubmitTranscript(completedTranscript, task.id) },
                                             modifier = Modifier.fillMaxWidth(),
                                         ) { Text("مراجعة النص وإدخاله في السجل") }
                                     }
@@ -598,7 +602,7 @@ fun VoiceCaptureSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             Button(
-                onClick = { onSubmitTranscript(typedTranscript) },
+                onClick = { onSubmitTranscript(typedTranscript, null) },
                 enabled = typedTranscript.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
