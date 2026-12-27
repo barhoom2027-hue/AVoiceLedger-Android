@@ -83,61 +83,7 @@ class LedgerRepository(private val dao: LedgerDao) {
     val allCustomers: Flow<List<CustomerEntity>> = dao.observeAllCustomers()
     val allTransactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
     val exportHistory: Flow<List<ExportHistoryEntity>> = dao.observeExportHistory()
-    val allSuppliers: Flow<List<SupplierEntity>> = dao.observeAllSuppliers()
     val currencyRates: Flow<List<CurrencyRateEntity>> = dao.observeCurrencyRates()
-    val supplierPurchases: Flow<List<SupplierPurchaseEntity>> = dao.observeAllSupplierPurchases()
-    val supplierPayments: Flow<List<SupplierPaymentEntity>> = dao.observeSupplierPayments()
-
-    suspend fun recordSupplierPayment(purchaseId: Long, amount: Double, notes: String): Long {
-        require(amount > 0.0 && amount.isFinite()) { "قيمة التسديد يجب أن تكون أكبر من صفر" }
-        val purchase = dao.getSupplierPurchaseById(purchaseId) ?: error("فاتورة التوريد غير موجودة")
-        val alreadyPaid = dao.getPaymentsTotal(purchaseId)
-        require(alreadyPaid + amount <= purchase.totalAmount + 0.000001) { "قيمة التسديد تتجاوز المبلغ المتبقي" }
-        val payment = SupplierPaymentEntity(
-            supplierPurchaseId = purchaseId,
-            supplierId = purchase.supplierId,
-            amount = amount,
-            currencyCode = purchase.currencyCode,
-            notes = notes.trim(),
-        )
-        return dao.insertSupplierPayment(payment).also { dao.addPaidAmount(purchaseId, amount) }
-    }
-
-    fun observeSupplierPurchases(supplierId: Long): Flow<List<SupplierPurchaseEntity>> = dao.observeSupplierPurchases(supplierId)
-
-    suspend fun createSupplierPurchase(supplierId: Long, itemName: String, quantity: Double, unitPrice: Double, paidAmount: Double, currencyCode: String, notes: String, timestamp: Long = System.currentTimeMillis()): Long {
-        require(dao.getSupplierById(supplierId) != null) { "المورد غير موجود" }
-        require(itemName.isNotBlank()) { "اسم البضاعة مطلوب" }
-        require(quantity > 0.0 && quantity.isFinite()) { "الكمية غير صحيحة" }
-        require(unitPrice >= 0.0 && unitPrice.isFinite()) { "سعر الوحدة غير صحيح" }
-        val total = quantity * unitPrice
-        require(total.isFinite() && total > 0.0) { "إجمالي الفاتورة غير صحيح" }
-        require(paidAmount >= 0.0 && paidAmount <= total && paidAmount.isFinite()) { "المبلغ المدفوع يجب ألا يتجاوز الإجمالي" }
-        return dao.insertSupplierPurchase(SupplierPurchaseEntity(supplierId=supplierId, itemName=itemName.trim(), quantity=quantity, unitPrice=unitPrice, totalAmount=total, paidAmount=paidAmount, currencyCode=currencyCode.uppercase(), purchaseDate=timestamp, notes=notes.trim()))
-    }
-
-    suspend fun deleteSupplierPurchase(purchase: SupplierPurchaseEntity) = dao.deleteSupplierPurchase(purchase)
-
-    suspend fun createSupplier(name: String, phone: String, address: String, notes: String): Long {
-        val clean = name.trim()
-        require(clean.isNotEmpty()) { "اسم المورد مطلوب" }
-        require(dao.findSupplierByExactName(clean) == null) { "المورد مسجل مسبقاً" }
-        val now = System.currentTimeMillis()
-        return dao.insertSupplier(SupplierEntity(name = clean, phone = phone.trim(), address = address.trim(), notes = notes.trim(), createdAt = now, updatedAt = now))
-    }
-
-    suspend fun updateSupplier(supplier: SupplierEntity, name: String, phone: String, address: String, notes: String) {
-        val clean = name.trim()
-        require(clean.isNotEmpty()) { "اسم المورد مطلوب" }
-        val duplicate = dao.findSupplierByExactName(clean)
-        require(duplicate == null || duplicate.id == supplier.id) { "يوجد مورد آخر بالاسم نفسه" }
-        dao.updateSupplier(supplier.copy(name = clean, phone = phone.trim(), address = address.trim(), notes = notes.trim(), updatedAt = System.currentTimeMillis()))
-    }
-
-    suspend fun deleteSupplier(supplier: SupplierEntity) {
-        require(dao.countSupplierPurchases(supplier.id) == 0) { "لا يمكن حذف مورد لديه فواتير توريد؛ احذف أو سوِّ السجلات المالية أولاً" }
-        dao.deleteSupplier(supplier)
-    }
 
     suspend fun saveCurrencyRate(from: String, to: String, rate: Double) {
         require(from != to) { "اختر عملتين مختلفتين" }
