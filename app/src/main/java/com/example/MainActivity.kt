@@ -57,6 +57,7 @@ import com.example.ui.screens.CustomerDetailScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.CurrencyManagementScreen
 import com.example.ui.theme.VoiceLedgerTheme
+import com.example.independent.IndependentLedgerScreen
 import java.io.File
 import com.google.firebase.auth.FirebaseAuth
 import android.content.Context
@@ -87,6 +88,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     val context = LocalContext.current
     var showExitDialog by remember { mutableStateOf(false) }
     var showCurrencyScreen by remember { mutableStateOf(false) }
+    var showIndependentLedger by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val businessName by viewModel.businessName.collectAsStateWithLifecycle()
@@ -182,6 +184,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
 
     BackHandler(enabled = true) {
         when {
+            showIndependentLedger -> showIndependentLedger = false
             showCurrencyScreen -> showCurrencyScreen = false
             showVoiceSheet -> viewModel.dismissVoiceCapture()
             activeDraft != null -> viewModel.dismissDraft()
@@ -198,6 +201,13 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { showIndependentLedger = true },
+                text = { Text("الدفتر المستقل") },
+                icon = { Text("＋") },
+            )
+        },
     ) { _ ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpanded = maxWidth >= 840.dp
@@ -308,6 +318,10 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         }
     }
 
+
+    if (showIndependentLedger) {
+        IndependentLedgerScreen(onClose = { showIndependentLedger = false })
+    }
 
     if (showCurrencyScreen) {
         CurrencyManagementScreen(
