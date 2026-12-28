@@ -196,6 +196,11 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
             else -> showExitDialog = true
         }
     }
+    if (showIndependentLedger) {
+        IndependentLedgerScreen(onClose = { showIndependentLedger = false })
+        return
+    }
+
     if (showExitDialog) AlertDialog(onDismissRequest = { showExitDialog = false }, title = { Text("تأكيد الخروج") }, text = { Text("هل تريد الخروج من تطبيق الدفتر الصوتي؟") }, confirmButton = { TextButton(onClick = { (context as? ComponentActivity)?.finish() }) { Text("خروج") } }, dismissButton = { TextButton(onClick = { showExitDialog = false }) { Text("إلغاء") } })
 
     Scaffold(
@@ -318,10 +323,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         }
     }
 
-
-    if (showIndependentLedger) {
-        IndependentLedgerScreen(onClose = { showIndependentLedger = false })
-    }
 
     if (showCurrencyScreen) {
         CurrencyManagementScreen(
