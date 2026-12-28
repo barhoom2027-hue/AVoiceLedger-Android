@@ -10,6 +10,29 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
+
+    @Query("SELECT * FROM suppliers ORDER BY updatedAt DESC")
+    fun observeAllSuppliers(): Flow<List<SupplierEntity>>
+    @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
+    fun observeSupplierById(supplierId: Long): Flow<SupplierEntity?>
+    @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
+    suspend fun getSupplierById(supplierId: Long): SupplierEntity?
+    @Query("SELECT * FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
+    suspend fun findSupplierByExactName(name: String): SupplierEntity?
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSupplier(supplier: SupplierEntity): Long
+    @Update suspend fun updateSupplier(supplier: SupplierEntity)
+    @Delete suspend fun deleteSupplier(supplier: SupplierEntity)
+
+    @Query("SELECT * FROM supplier_transactions ORDER BY timestamp DESC, id DESC")
+    fun observeAllSupplierTransactions(): Flow<List<SupplierTransactionEntity>>
+    @Query("SELECT * FROM supplier_transactions WHERE supplierId = :supplierId ORDER BY timestamp DESC, id DESC")
+    fun observeTransactionsForSupplier(supplierId: Long): Flow<List<SupplierTransactionEntity>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSupplierTransaction(transaction: SupplierTransactionEntity): Long
+    @Update suspend fun updateSupplierTransaction(transaction: SupplierTransactionEntity)
+    @Delete suspend fun deleteSupplierTransaction(transaction: SupplierTransactionEntity)
+
     @Query("SELECT * FROM customers ORDER BY updatedAt DESC")
     fun observeAllCustomers(): Flow<List<CustomerEntity>>
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
