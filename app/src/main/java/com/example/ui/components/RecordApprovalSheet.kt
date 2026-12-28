@@ -451,7 +451,7 @@ fun RecordApprovalSheet(
                     }
                 }
 
-                if (!draft.lockCustomer && draft.customerIdHint == null) {
+                if (!draft.lockCustomer) {
                     OutlinedTextField(
                         value = draft.customerPhone,
                         onValueChange = { draft = draft.copy(customerPhone = it) },
