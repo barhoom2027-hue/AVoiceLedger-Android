@@ -457,13 +457,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         networkAlertTts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "weak_network_warning")
     }
 
-    override fun onCleared() {
-        networkAlertTts?.stop()
-        networkAlertTts?.shutdown()
-        networkAlertTts = null
-        super.onCleared()
-    }
-
     private fun updateTranscriptionTask(id: String, transform: (AudioTranscriptionTask) -> AudioTranscriptionTask) {
         _transcriptionTasks.update { tasks -> tasks.map { if (it.id == id) transform(it) else it } }
     }
@@ -898,6 +891,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         speechController.stop()
+        networkAlertTts?.stop()
+        networkAlertTts?.shutdown()
+        networkAlertTts = null
         super.onCleared()
     }
 }
