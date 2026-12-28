@@ -23,10 +23,18 @@ import okio.ForwardingSink
 import okio.buffer
 import okhttp3.RequestBody
 
+data class AiLineItem(
+    val name: String,
+    val quantity: Double?,
+    val unitPrice: Double?,
+    val total: Double?,
+)
+
 data class AiTransactionResult(
     val transcript: String,
     val customerName: String?,
     val amount: Double?,
+    val items: List<AiLineItem>,
     val direction: String?,
     val paymentType: String?,
     val description: String?,
@@ -127,10 +135,28 @@ object VoiceLedgerAiClient {
             val data = root.getJSONObject("data")
             val amount = if (data.isNull("amount")) null else data.optDouble("amount").takeIf { it > 0.0 }
             val confirmations = data.optJSONArray("needsConfirmation") ?: JSONArray()
+            val rawItems = data.optJSONArray("items") ?: JSONArray()
+            val items = (0 until rawItems.length()).mapNotNull { index ->
+                val row = rawItems.optJSONObject(index) ?: return@mapNotNull null
+                val name = row.optString("name").trim()
+                if (name.isBlank()) return@mapNotNull null
+                fun optionalNumber(key: String): Double? {
+                    if (row.isNull(key) || !row.has(key)) return null
+                    return row.optDouble(key).takeIf { it.isFinite() && it >= 0.0 }
+                }
+                val quantity = optionalNumber("quantity")?.takeIf { it > 0.0 }
+                val unitPrice = optionalNumber("unitPrice")
+                val suppliedTotal = optionalNumber("total")
+                val calculatedTotal = if (quantity != null && unitPrice != null) quantity * unitPrice else null
+                // Prefer arithmetic derived from quantity × unit price; do not trust an inconsistent AI total.
+                val total = calculatedTotal ?: suppliedTotal
+                AiLineItem(name, quantity, unitPrice, total)
+            }
             return AiTransactionResult(
                 transcript = data.optString("transcript", fallbackTranscript).ifBlank { fallbackTranscript },
                 customerName = data.optString("customerName").takeUnless { it.isBlank() || it == "null" },
-                amount = amount,
+                amount = if (items.isNotEmpty() && items.all { it.total != null }) items.sumOf { it.total!! } else amount,
+                items = items,
                 direction = data.optString("direction").takeUnless { it.isBlank() || it == "null" },
                 paymentType = data.optString("paymentType").takeUnless { it.isBlank() || it == "null" },
                 description = data.optString("description").takeUnless { it.isBlank() || it == "null" },
