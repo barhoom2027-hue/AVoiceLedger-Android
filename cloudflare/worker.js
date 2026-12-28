@@ -60,6 +60,9 @@ function buildPrompt(transcript, customers) {
     '  "transcript": "النص كما ورد",',
     '  "customerName": null,',
     '  "amount": null,',
+    '  "items": [',
+    '    { "name": "اسم الصنف", "quantity": 1, "unitPrice": 0, "total": 0 }',
+    '  ],',
     '  "currency": null,',
     '  "direction": null,',
     '  "paymentType": null,',
@@ -70,7 +73,12 @@ function buildPrompt(transcript, customers) {
     "",
     'direction يجب أن تكون "له" أو "عليه" أو null.',
     'paymentType يجب أن تكون "نقداً" أو "آجل" أو null.',
-    "amount رقم فقط أو null.",
+    "amount هو الإجمالي النهائي لجميع البنود فقط عندما تكون كل أسعار البنود واضحة، وإلا null.",
+    "items مصفوفة بكل الأصناف والخدمات المذكورة، دون حد 10 عناصر. لكل عنصر: name اسم واضح، quantity كمية رقمية، unitPrice سعر الوحدة، total حاصل الكمية في سعر الوحدة.",
+    "لا تدمج صنفين مختلفين. لا تسقط أي صنف حتى لو تكرر. لا تخترع كمية أو سعراً أو إجمالياً؛ استخدم null للقيمة غير الواضحة وأضفها إلى needsConfirmation.",
+    "إذا ذكر المتحدث سعراً إجمالياً للصنف دون سعر وحدة، ضع quantity=1 وunitPrice=السعر وtotal=السعر فقط إذا كان هذا التفسير واضحاً.",
+    "تكاليف النقل والخصم والضريبة تعامل كبنود مستقلة بأسماء واضحة وإشارة مناسبة في الاسم. لا تخلطها مع أسعار السلع.",
+    "تحقق حسابياً من total لكل بند = quantity × unitPrice. amount = مجموع totals الصحيحة فقط إذا اكتملت جميع البنود.",
     "currency رمز العملة إن ذُكرت (YER, SAR, USD) أو null.",
     "إذا لم تكن المعلومة واضحة استخدم null وأضف اسم الحقل إلى needsConfirmation.",
     "لا تعتبر ذكر اسم العميل أو المبلغ دليلاً على اتجاه الدين.",
@@ -91,6 +99,19 @@ function normalizeData(raw) {
     transcript: typeof data.transcript === "string" ? data.transcript : "",
     customerName: data.customerName ? String(data.customerName) : null,
     amount,
+    items: Array.isArray(data.items) ? data.items.slice(0, 100).map(item => {
+      const row = item && typeof item === "object" ? item : {};
+      const numeric = value => value === null || value === undefined || value === "" ? null : Number(value);
+      const quantity = numeric(row.quantity);
+      const unitPrice = numeric(row.unitPrice);
+      const total = numeric(row.total);
+      return {
+        name: String(row.name || "").trim(),
+        quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : null,
+        unitPrice: Number.isFinite(unitPrice) && unitPrice >= 0 ? unitPrice : null,
+        total: Number.isFinite(total) && total >= 0 ? total : null
+      };
+    }).filter(item => item.name) : [],
     currency: data.currency ? String(data.currency).toUpperCase() : null,
     direction: data.direction === "له" || data.direction === "عليه" ? data.direction : null,
     paymentType: data.paymentType === "نقداً" || data.paymentType === "آجل" ? data.paymentType : null,
