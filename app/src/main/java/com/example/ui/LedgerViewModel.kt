@@ -417,7 +417,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun extractPhoneFromTranscript(text: String): String {
-        val match = Regex("""(?<!\\d)(?:\\+?\\d[\\d\\s().-]{6,18}\\d)(?!\\d)""")
+        val match = Regex("""(?<!\d)(?:\+?\d[\d\s().-]{6,18}\d)(?!\d)""")
             .find(text) ?: return ""
         return match.value.filter { it.isDigit() || it == '+' }
     }
