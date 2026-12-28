@@ -61,6 +61,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import com.example.data.CustomerEntity
 import com.example.data.PaymentMethod
 import com.example.data.TransactionType
@@ -443,7 +447,7 @@ fun RecordApprovalSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = formatDateOnly(draft.timestamp),
+                                text = "${formatDateOnly(draft.timestamp)}  ${formatTimeOnly(draft.timestamp)}",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -451,7 +455,7 @@ fun RecordApprovalSheet(
                     }
                 }
 
-                if (!draft.lockCustomer) {
+                if (true) {
                     OutlinedTextField(
                         value = draft.customerPhone,
                         onValueChange = { draft = draft.copy(customerPhone = it) },
@@ -554,7 +558,15 @@ fun RecordApprovalSheet(
                 TextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { picked ->
-                            draft = draft.copy(timestamp = picked)
+                            val current = Calendar.getInstance().apply { timeInMillis = draft.timestamp }
+                            val selected = Calendar.getInstance().apply {
+                                timeInMillis = picked
+                                set(Calendar.HOUR_OF_DAY, current.get(Calendar.HOUR_OF_DAY))
+                                set(Calendar.MINUTE, current.get(Calendar.MINUTE))
+                                set(Calendar.SECOND, current.get(Calendar.SECOND))
+                                set(Calendar.MILLISECOND, current.get(Calendar.MILLISECOND))
+                            }
+                            draft = draft.copy(timestamp = selected.timeInMillis)
                         }
                         showDatePicker = false
                     }
@@ -568,6 +580,10 @@ fun RecordApprovalSheet(
         }
     }
 }
+
+
+private fun formatTimeOnly(timestamp: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
 private fun SegmentedChoiceCard(
