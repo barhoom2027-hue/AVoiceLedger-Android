@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -48,6 +49,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +88,34 @@ fun RecordApprovalSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
+    val contactPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            result.data?.data?.let { contactUri ->
+                val projection = arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                )
+                context.contentResolver.query(contactUri, projection, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val phoneIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        val selectedName = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                        val selectedPhone = if (phoneIndex >= 0) cursor.getString(phoneIndex).orEmpty() else ""
+                        draft = draft.copy(
+                            customerName = selectedName.ifBlank { draft.customerName },
+                            customerPhone = selectedPhone,
+                            customerIdHint = existingCustomers.firstOrNull { it.name.equals(selectedName, ignoreCase = true) }?.id
+                                ?: draft.customerIdHint,
+                        )
+                    }
+                }
+            }
+        }
+    }
     var showDatePicker by remember { mutableStateOf(false) }
     val financial = LedgerTheme.financial
 
@@ -460,6 +493,17 @@ fun RecordApprovalSheet(
                     onValueChange = { draft = draft.copy(customerPhone = it) },
                     label = { Text("هاتف العميل") },
                     leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                                contactPicker.launch(intent)
+                            },
+                            modifier = Modifier.testTag("pick_customer_phone_contact"),
+                        ) {
+                            Icon(Icons.Rounded.Contacts, contentDescription = "اختيار رقم من جهات الاتصال")
+                        }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     shape = RoundedCornerShape(14.dp),
