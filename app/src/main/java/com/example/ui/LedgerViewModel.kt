@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
@@ -42,8 +43,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class AnalysisSource(val label: String) {
     GEMINI("تم التحليل بواسطة Gemini AI"),
@@ -133,6 +141,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val transcriptionTasks: StateFlow<List<AudioTranscriptionTask>> = _transcriptionTasks.asStateFlow()
     private val transcriptionFiles = ConcurrentHashMap<String, File>()
     private val transcriptionSemaphore = Semaphore(10)
+    private val weakNetworkAlertPlayed = AtomicBoolean(false)
+    @Volatile private var networkAlertTts: TextToSpeech? = null
     val events = _events.asSharedFlow()
 
     val currency: StateFlow<String> = preferences.currency
@@ -177,6 +187,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
     init {
+        networkAlertTts = TextToSpeech(application) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = networkAlertTts ?: return@TextToSpeech
+                val result = engine.setLanguage(Locale("ar", "YE"))
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.language = Locale("ar")
+                }
+                engine.setSpeechRate(0.94f)
+            }
+        }
         // Restore unfinished recordings after process/app restart.
         val queueDir = File(application.filesDir, "voice_transcription_queue")
         queueDir.listFiles()
@@ -370,6 +390,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        weakNetworkAlertPlayed.set(false)
         viewModelScope.launch {
             coroutineScope {
                 candidates.forEach { task ->
@@ -400,6 +421,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                     // after approveAndSaveDraft() successfully saves the transaction.
                                 }
                             } catch (error: Exception) {
+                                if (isWeakNetworkFailure(error)) speakWeakNetworkWarning()
                                 updateTranscriptionTask(task.id) {
                                     it.copy(
                                         status = AudioTranscriptionStatus.FAILED,
@@ -412,6 +434,34 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+
+    private fun isWeakNetworkFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is SocketTimeoutException ||
+                current is UnknownHostException ||
+                current is ConnectException ||
+                current is NoRouteToHostException ||
+                current is SocketException
+            ) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun speakWeakNetworkWarning() {
+        if (!weakNetworkAlertPlayed.compareAndSet(false, true)) return
+        val message = "يا حبوب، شوف تغطية أقوى، النت عندك ضعيف. أسرع، وأنا شاخارجك."
+        networkAlertTts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "weak_network_warning")
+    }
+
+    override fun onCleared() {
+        networkAlertTts?.stop()
+        networkAlertTts?.shutdown()
+        networkAlertTts = null
+        super.onCleared()
     }
 
     private fun updateTranscriptionTask(id: String, transform: (AudioTranscriptionTask) -> AudioTranscriptionTask) {
