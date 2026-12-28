@@ -173,3 +173,29 @@ data class JournalEntryWithTotals(
 ) {
     val isBalanced: Boolean get() = kotlin.math.abs(debitTotal - creditTotal) < 0.000001
 }
+
+
+@Entity(tableName = "suppliers")
+data class SupplierEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val phone: String = "",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "supplier_transactions", foreignKeys = [ForeignKey(entity = SupplierEntity::class, parentColumns = ["id"], childColumns = ["supplierId"], onDelete = ForeignKey.CASCADE)], indices = [Index("supplierId"), Index("timestamp")])
+data class SupplierTransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val supplierId: Long,
+    val subject: String,
+    val amount: Double,
+    val type: String,
+    val paymentMethod: String,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+) {
+    val transactionType: TransactionType get() = TransactionType.fromCode(type)
+    val payment: PaymentMethod get() = PaymentMethod.fromCode(paymentMethod)
+}
