@@ -416,6 +416,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _transcriptionTasks.update { tasks -> tasks.map { if (it.id == id) transform(it) else it } }
     }
 
+    private fun extractPhoneFromTranscript(text: String): String {
+        val match = Regex("""(?<!\\d)(?:\\+?\\d[\\d\\s().-]{6,18}\\d)(?!\\d)""")
+            .find(text) ?: return ""
+        return match.value.filter { it.isDigit() || it == '+' }
+    }
+
     fun processTranscriptForApproval(rawText: String, audioTaskId: String? = null) {
         val clean = rawText.trim()
         if (clean.isEmpty()) {
@@ -423,6 +429,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val fixed = _voiceTargetCustomer.value
+        val spokenPhone = extractPhoneFromTranscript(clean)
         speechController.reset()
         _showVoiceSheet.value = false
 
@@ -434,7 +441,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val initialDraft = RecordEditorDraft(
                 customerIdHint = fallback.matchedCustomerId,
                 customerName = fallback.customerName,
-                customerPhone = fallback.matchedCustomerId?.let { id -> allCustomers.value.firstOrNull { it.id == id }?.phone }.orEmpty(),
+                customerPhone = spokenPhone.ifBlank { fallback.matchedCustomerId?.let { id -> allCustomers.value.firstOrNull { it.id == id }?.phone }.orEmpty() },
                 subject = fallback.subject,
                 amountText = fallback.amountText,
                 type = fallback.type,
@@ -471,6 +478,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     _activeDraft.value = initialDraft.copy(
                         customerIdHint = matched?.id ?: fallback.matchedCustomerId,
                         customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
+                        customerPhone = spokenPhone.ifBlank { matched?.phone ?: initialDraft.customerPhone },
                         subject = ai.description.orEmpty().ifBlank { fallback.subject },
                         amountText = ai.amount?.takeIf { it.isFinite() && it > 0.0 }?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
                         type = type,
