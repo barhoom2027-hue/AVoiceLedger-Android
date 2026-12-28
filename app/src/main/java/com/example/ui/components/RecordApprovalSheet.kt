@@ -302,7 +302,7 @@ fun RecordApprovalSheet(
             OutlinedTextField(
                 value = draft.amountText,
                 onValueChange = { draft = draft.copy(amountText = it) },
-                label = { Text("المبلغ ($currency) *") },
+                label = { Text(if (draft.items.isNotEmpty()) "إجمالي المعاملة ($currency) *" else "المبلغ ($currency) *") },
                 placeholder = { Text("0") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -322,6 +322,43 @@ fun RecordApprovalSheet(
                     .fillMaxWidth()
                     .testTag("amount_input"),
             )
+
+            if (draft.items.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_multi_item_preview"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Text(
+                            text = "تفاصيل المعاملة الصوتية — ${draft.items.size} بند",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        draft.items.forEachIndexed { index, item ->
+                            val quantity = item.quantity?.toString() ?: "غير محددة"
+                            val unitPrice = item.unitPrice?.toString() ?: "غير محدد"
+                            val total = item.total?.toString() ?: "يحتاج مراجعة"
+                            Text(
+                                text = "${index + 1}. ${item.name} | كمية: $quantity | سعر الوحدة: $unitPrice | الإجمالي: $total",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        val complete = draft.items.all { it.total != null }
+                        Text(
+                            text = if (complete) "تم احتساب مجموع البنود في حقل المبلغ أعلاه."
+                                   else "تنبيه: توجد أسعار أو كميات غير مكتملة. راجع البنود وأدخل الإجمالي الصحيح قبل الحفظ.",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -399,7 +436,8 @@ fun RecordApprovalSheet(
                 onValueChange = { draft = draft.copy(subject = it) },
                 label = { Text("العملية / الموضوع") },
                 placeholder = { Text("مثال: بضاعة، دفعة حساب، فاتورة...") },
-                singleLine = true,
+                minLines = 1,
+                maxLines = 3,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
