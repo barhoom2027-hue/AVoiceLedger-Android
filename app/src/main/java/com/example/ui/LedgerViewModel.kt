@@ -434,6 +434,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             val initialDraft = RecordEditorDraft(
                 customerIdHint = fallback.matchedCustomerId,
                 customerName = fallback.customerName,
+                customerPhone = fallback.matchedCustomerId?.let { id -> allCustomers.value.firstOrNull { it.id == id }?.phone }.orEmpty(),
                 subject = fallback.subject,
                 amountText = fallback.amountText,
                 type = fallback.type,
@@ -471,7 +472,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         customerIdHint = matched?.id ?: fallback.matchedCustomerId,
                         customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
                         subject = ai.description.orEmpty().ifBlank { fallback.subject },
-                        amountText = ai.amount?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
+                        amountText = ai.amount?.takeIf { it.isFinite() && it > 0.0 }?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
                         type = type,
                         paymentMethod = payment,
                         rawTranscript = ai.transcript.ifBlank { clean },
