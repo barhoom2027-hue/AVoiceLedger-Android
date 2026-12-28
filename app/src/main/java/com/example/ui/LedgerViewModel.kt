@@ -23,6 +23,7 @@ import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
 import com.example.voice.VoiceLedgerAiClient
+import com.example.voice.AiLineItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
@@ -83,6 +84,7 @@ data class RecordEditorDraft(
     val analysisSource: AnalysisSource = AnalysisSource.NOT_APPLICABLE,
     val aiModel: String? = null,
     val analysisError: String? = null,
+    val items: List<AiLineItem> = emptyList(),
     // Keep the source recording until the user explicitly approves the transaction.
     val audioTaskId: String? = null,
 )
@@ -487,7 +489,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
                         customerPhone = spokenPhone.ifBlank { matched?.phone ?: initialDraft.customerPhone },
                         subject = ai.description.orEmpty().ifBlank { fallback.subject },
-                        amountText = ai.amount?.takeIf { it.isFinite() && it > 0.0 }?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText,
+                        amountText = when {
+                            ai.items.isNotEmpty() && ai.items.all { it.total != null } ->
+                                ArabicVoiceParser.formatCleanNumber(ai.items.sumOf { it.total!! })
+                            ai.items.isNotEmpty() -> ""
+                            else -> ai.amount?.takeIf { it.isFinite() && it > 0.0 }?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: fallback.amountText
+                        },
+                        items = ai.items,
                         type = type,
                         paymentMethod = payment,
                         rawTranscript = ai.transcript.ifBlank { clean },
@@ -578,7 +586,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 customerIdHint = draft.customerIdHint,
                 customerName = name,
                 customerPhone = draft.customerPhone,
-                subject = draft.subject,
+                subject = if (draft.items.isNotEmpty()) {
+                    val itemLines = draft.items.joinToString("؛ ") { item ->
+                        val qty = item.quantity?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: "كمية غير محددة"
+                        val price = item.unitPrice?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: "سعر غير محدد"
+                        val total = item.total?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: "إجمالي غير محدد"
+                        "${item.name} (كمية $qty × سعر $price = $total)"
+                    }
+                    listOf(draft.subject.takeIf { it.isNotBlank() && it != "مشتريات" }.orEmpty(), "بنود المعاملة: $itemLines")
+                        .filter { it.isNotBlank() }.joinToString("\n")
+                } else draft.subject,
                 amount = normalizedAmount,
                 type = draft.type,
                 paymentMethod = draft.paymentMethod,
