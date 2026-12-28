@@ -80,20 +80,31 @@ object ArabicVoiceParser {
             .replace(Regex("\\s+"), " ")
             .trim()
 
+        // Phone numbers are contact data, never transaction amounts.
+        // Exclude phone-like sequences from financial parsing while preserving rawTranscript.
+        val phonePattern = Regex("""(?<!\\d)(?:\\+?\\d[\\d\\s().-]{7,18}\\d)(?!\\d)""")
+        val phoneMatch = phonePattern.find(normalized)?.takeIf { match ->
+            match.value.count { it.isDigit() } in 9..15
+        }
+        val transactionText = if (phoneMatch != null) {
+            normalized.replaceRange(phoneMatch.range, " ")
+                .replace(Regex("\\s+"), " ").trim()
+        } else normalized
+
         // 1. Detect transaction type (له vs عليه)
-        val (type, explicitType) = detectType(normalized)
+        val (type, explicitType) = detectType(transactionText)
 
         // 2. Detect payment method (نقداً vs آجل)
-        val (paymentMethod, explicitPayment) = detectPaymentMethod(normalized)
+        val (paymentMethod, explicitPayment) = detectPaymentMethod(transactionText)
 
-        // 3. Extract amount (digits first, fallback to Arabic spoken words)
-        val (amountValue, amountTokenMatched) = extractAmount(normalized)
+        // 3. Extract amount only from the transaction text, not the phone number.
+        val (amountValue, amountTokenMatched) = extractAmount(transactionText)
         val amountText = if (amountValue != null && amountValue > 0.0) {
             formatCleanNumber(amountValue)
         } else ""
 
         // 4. Remove amount token & known keywords to isolate customer name & subject
-        var residual = normalized
+        var residual = transactionText
         if (amountTokenMatched.isNotEmpty()) {
             residual = residual.replaceFirst(amountTokenMatched, " ")
         }
@@ -142,8 +153,8 @@ object ArabicVoiceParser {
 
         if (customerName.isEmpty() && cleanedTokens.isNotEmpty()) {
             // Heuristic: text before the first type keyword or amount is very often the customer name
-            val markerIdx = findFirstMarkerIndex(normalized)
-            val prefixText = if (markerIdx > 0) normalized.substring(0, markerIdx).trim() else ""
+            val markerIdx = findFirstMarkerIndex(transactionText)
+            val prefixText = if (markerIdx > 0) transactionText.substring(0, markerIdx).trim() else ""
             val prefixWords = prefixText
                 .split(Regex("\\s+"))
                 .map { it.trim(':', '-', '؛', '؟', '!') }
@@ -174,12 +185,12 @@ object ArabicVoiceParser {
             .trim()
             .ifEmpty {
                 when {
-                    normalized.contains("دفعة") || normalized.contains("دفعه") -> "دفعة حساب"
-                    normalized.contains("تسديد") || normalized.contains("سدد") -> "تسديد حساب"
-                    normalized.contains("بضاعة") || normalized.contains("بضاعه") -> "بضاعة"
-                    normalized.contains("فاتورة") || normalized.contains("فاتوره") -> "فاتورة"
-                    normalized.contains("سلفة") || normalized.contains("سلفه") -> "سلفة"
-                    normalized.contains("مشتريات") || normalized.contains("اشترى") -> "مشتريات"
+                    transactionText.contains("دفعة") || transactionText.contains("دفعه") -> "دفعة حساب"
+                    transactionText.contains("تسديد") || transactionText.contains("سدد") -> "تسديد حساب"
+                    transactionText.contains("بضاعة") || transactionText.contains("بضاعه") -> "بضاعة"
+                    transactionText.contains("فاتورة") || transactionText.contains("فاتوره") -> "فاتورة"
+                    transactionText.contains("سلفة") || transactionText.contains("سلفه") -> "سلفة"
+                    transactionText.contains("مشتريات") || transactionText.contains("اشترى") -> "مشتريات"
                     type == TransactionType.CREDIT -> "دفعة / له"
                     else -> "عملية / عليه"
                 }
