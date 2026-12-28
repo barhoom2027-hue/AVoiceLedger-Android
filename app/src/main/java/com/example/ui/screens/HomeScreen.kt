@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,6 +90,7 @@ fun HomeScreen(
     onOpenNewCustomer: () -> Unit,
     onOpenExportAll: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSuppliers: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -173,6 +175,8 @@ fun HomeScreen(
                     }
                 }
             }
+
+            item { OutlinedButton(onClick = onOpenSuppliers, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("الانتقال إلى دفتر الموردين") } }
 
             // Hero Financial Summary Card
             item {
