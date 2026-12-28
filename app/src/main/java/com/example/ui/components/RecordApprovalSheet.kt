@@ -455,20 +455,18 @@ fun RecordApprovalSheet(
                     }
                 }
 
-                if (true) {
-                    OutlinedTextField(
-                        value = draft.customerPhone,
-                        onValueChange = { draft = draft.copy(customerPhone = it) },
-                        label = { Text("هاتف العميل") },
-                        leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("customer_phone_input"),
-                    )
-                }
+                OutlinedTextField(
+                    value = draft.customerPhone,
+                    onValueChange = { draft = draft.copy(customerPhone = it) },
+                    label = { Text("هاتف العميل") },
+                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("customer_phone_input"),
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
