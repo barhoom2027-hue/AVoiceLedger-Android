@@ -422,6 +422,13 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         return match.value.filter { it.isDigit() || it == '+' }
     }
 
+    private fun removePhoneFromTranscript(text: String): String {
+        val pattern = Regex("""(?<!\d)(?:\+?\d[\d\s().-]{7,18}\d)(?!\d)""")
+        val match = pattern.find(text)?.takeIf { it.value.count(Char::isDigit) in 9..15 }
+            ?: return text
+        return text.replaceRange(match.range, " ").replace(Regex("\\s+"), " ").trim()
+    }
+
     fun processTranscriptForApproval(rawText: String, audioTaskId: String? = null) {
         val clean = rawText.trim()
         if (clean.isEmpty()) {
@@ -458,7 +465,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
             try {
                 val ai = withContext(Dispatchers.IO) {
-                    VoiceLedgerAiClient.analyze(clean, allCustomers.value.map { it.name })
+                    VoiceLedgerAiClient.analyze(removePhoneFromTranscript(clean), allCustomers.value.map { it.name })
                 }
                 // Do not overwrite the user's edits if they have already started reviewing the draft.
                 if (_activeDraft.value == initialDraft) {
