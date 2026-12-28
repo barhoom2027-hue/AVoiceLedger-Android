@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.auth.EmailAuthGate
+import com.example.data.AppDatabase
 import com.example.data.ExportFormat
 import com.example.export.ExportManager
 import com.example.ui.LedgerViewModel
@@ -55,6 +56,7 @@ import com.example.ui.components.SettingsSheet
 import com.example.ui.components.VoiceCaptureSheet
 import com.example.ui.screens.CustomerDetailScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.SupplierLedgerScreen
 import com.example.ui.theme.VoiceLedgerTheme
 import java.io.File
 import com.google.firebase.auth.FirebaseAuth
@@ -85,6 +87,7 @@ class MainActivity : ComponentActivity() {
 private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDarkModeChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     var showExitDialog by remember { mutableStateOf(false) }
+    var showSuppliers by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val businessName by viewModel.businessName.collectAsStateWithLifecycle()
@@ -195,7 +198,9 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { _ ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (showSuppliers) {
+            SupplierLedgerScreen(dao = AppDatabase.getInstance(context).ledgerDao(), currency = currency, onBackToCustomers = { showSuppliers = false })
+        } else BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpanded = maxWidth >= 840.dp
             if (isExpanded) {
                 // Canonical List-Detail Layout for Tablets / Foldables
@@ -216,6 +221,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenNewCustomer = viewModel::openNewCustomerDialog,
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
+                        onOpenSuppliers = { showSuppliers = true },
                         modifier = Modifier
                             .weight(0.45f)
                             .fillMaxHeight(),
@@ -296,6 +302,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenNewCustomer = viewModel::openNewCustomerDialog,
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
+                        onOpenSuppliers = { showSuppliers = true },
                     )
                 }
             }

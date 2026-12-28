@@ -8,6 +8,8 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         CustomerEntity::class,
+        SupplierEntity::class,
+        SupplierTransactionEntity::class,
         TransactionEntity::class,
         ExportHistoryEntity::class,
         CurrencyRateEntity::class,
@@ -15,7 +17,7 @@ import androidx.room.RoomDatabase
         JournalEntryEntity::class,
         JournalLineEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -48,6 +50,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, notes TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS supplier_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, supplierId INTEGER NOT NULL, subject TEXT NOT NULL, amount REAL NOT NULL, type TEXT NOT NULL, paymentMethod TEXT NOT NULL, notes TEXT NOT NULL, timestamp INTEGER NOT NULL, FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_transactions_supplierId ON supplier_transactions(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_transactions_timestamp ON supplier_transactions(timestamp)")
+            }
+        }
+
         @Volatile private var INSTANCE: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase =
@@ -56,7 +68,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "voice_ledger_local.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }

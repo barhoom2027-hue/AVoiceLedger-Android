@@ -89,6 +89,7 @@ fun HomeScreen(
     onOpenNewCustomer: () -> Unit,
     onOpenExportAll: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSuppliers: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -173,6 +174,8 @@ fun HomeScreen(
                     }
                 }
             }
+
+            item { OutlinedButton(onClick = onOpenSuppliers, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("الانتقال إلى دفتر الموردين") } }
 
             // Hero Financial Summary Card
             item {
