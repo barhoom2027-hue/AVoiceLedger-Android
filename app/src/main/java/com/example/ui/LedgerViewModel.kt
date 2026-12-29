@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -143,6 +144,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val transcriptionSemaphore = Semaphore(10)
     private val weakNetworkAlertPlayed = AtomicBoolean(false)
     @Volatile private var networkAlertTts: TextToSpeech? = null
+    @Volatile private var networkAlertPlayer: MediaPlayer? = null
     val events = _events.asSharedFlow()
 
     val currency: StateFlow<String> = preferences.currency
@@ -453,6 +455,36 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun speakWeakNetworkWarning() {
         if (!weakNetworkAlertPlayed.compareAndSet(false, true)) return
+
+        val player = runCatching {
+            MediaPlayer.create(getApplication<Application>(), R.raw.network_weak_alert)
+        }.getOrNull()
+
+        if (player == null) {
+            speakWeakNetworkWarningWithTts()
+            return
+        }
+
+        networkAlertPlayer?.release()
+        networkAlertPlayer = player
+        player.setOnCompletionListener { completed ->
+            if (networkAlertPlayer === completed) networkAlertPlayer = null
+            completed.release()
+        }
+        player.setOnErrorListener { failed, _, _ ->
+            if (networkAlertPlayer === failed) networkAlertPlayer = null
+            failed.release()
+            speakWeakNetworkWarningWithTts()
+            true
+        }
+        runCatching { player.start() }.onFailure {
+            if (networkAlertPlayer === player) networkAlertPlayer = null
+            runCatching { player.release() }
+            speakWeakNetworkWarningWithTts()
+        }
+    }
+
+    private fun speakWeakNetworkWarningWithTts() {
         val message = "يا حبوب، شوف تغطية أقوى، النت عندك ضعيف. أسرع، وأنا شاخارجك."
         networkAlertTts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "weak_network_warning")
     }
@@ -891,6 +923,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         speechController.stop()
+        networkAlertPlayer?.let { player ->
+            runCatching { player.stop() }
+            player.release()
+        }
+        networkAlertPlayer = null
         networkAlertTts?.stop()
         networkAlertTts?.shutdown()
         networkAlertTts = null
