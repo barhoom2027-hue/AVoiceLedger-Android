@@ -37,6 +37,8 @@ interface LedgerDao {
     suspend fun getAllTransactionsOnce(): List<TransactionEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactions(transactions: List<TransactionEntity>): List<Long>
     @Update suspend fun updateTransaction(transaction: TransactionEntity)
     @Delete suspend fun deleteTransaction(transaction: TransactionEntity)
     @Query("DELETE FROM transactions WHERE id = :transactionId")

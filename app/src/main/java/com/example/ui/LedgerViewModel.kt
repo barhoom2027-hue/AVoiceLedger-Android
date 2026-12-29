@@ -76,6 +76,13 @@ enum class TransactionFilter(val label: String) {
     DEFERRED("آجل"),
 }
 
+data class VoiceOperationDraft(
+    val subject: String,
+    val amountText: String,
+    val type: TransactionType,
+    val paymentMethod: PaymentMethod,
+)
+
 data class RecordEditorDraft(
     val editingTransactionId: Long? = null,
     val customerIdHint: Long? = null,
@@ -95,6 +102,7 @@ data class RecordEditorDraft(
     val aiModel: String? = null,
     val analysisError: String? = null,
     val items: List<AiLineItem> = emptyList(),
+    val operations: List<VoiceOperationDraft> = emptyList(),
     // Keep the source recording until the user explicitly approves the transaction.
     val audioTaskId: String? = null,
 )
@@ -134,7 +142,7 @@ sealed interface UiEvent {
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
-    private val repository = LedgerRepository(db.ledgerDao())
+    private val repository = LedgerRepository(db.ledgerDao(), db)
     val preferences = PreferencesStore(application)
     val speechController = ArabicSpeechController(application)
 
@@ -560,8 +568,28 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         "نقداً" -> PaymentMethod.CASH
                         else -> fallback.paymentMethod
                     }
+                    val operationDrafts = ai.operations.map { operation ->
+                        val operationType = when (operation.direction) {
+                            "له" -> TransactionType.CREDIT
+                            "عليه" -> TransactionType.DEBIT
+                            else -> fallback.type
+                        }
+                        val operationPayment = when (operation.paymentType) {
+                            "آجل" -> PaymentMethod.DEFERRED
+                            "نقداً" -> PaymentMethod.CASH
+                            else -> fallback.paymentMethod
+                        }
+                        VoiceOperationDraft(
+                            subject = operation.description.ifBlank { "عملية صوتية" },
+                            amountText = operation.amount?.takeIf { it.isFinite() && it > 0.0 }
+                                ?.let { ArabicVoiceParser.formatCleanNumber(it) }.orEmpty(),
+                            type = operationType,
+                            paymentMethod = operationPayment,
+                        )
+                    }
                     _activeDraft.value = initialDraft.copy(
                         customerIdHint = matched?.id ?: fallback.matchedCustomerId,
+                        operations = operationDrafts.takeIf { ai.operations.size > 1 }.orEmpty(),
                         customerName = matched?.name ?: ai.customerName.orEmpty().ifBlank { fallback.customerName },
                         customerPhone = spokenPhone.ifBlank { matched?.phone ?: initialDraft.customerPhone },
                         subject = ai.description.orEmpty().ifBlank { fallback.subject },
@@ -647,6 +675,47 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             _events.tryEmit(UiEvent.ShowMessage("يرجى إدخال اسم العميل"))
             return
         }
+        if (draft.operations.isNotEmpty()) {
+            val parsedOperations = draft.operations.mapIndexed { index, operation ->
+                val amount = ArabicVoiceParser.normalizeDigits(operation.amountText)
+                    .replace(",", "").replace(" ", "").toDoubleOrNull()
+                if (amount == null || amount <= 0.0 || !amount.isFinite()) {
+                    _events.tryEmit(UiEvent.ShowMessage("راجع مبلغ العملية رقم ${index + 1}؛ يجب أن يكون أكبر من صفر"))
+                    return
+                }
+                Triple(operation, amount, index)
+            }
+            viewModelScope.launch {
+                try {
+                    val customerId = repository.saveApprovedOperations(
+                        customerIdHint = draft.customerIdHint,
+                        customerName = name,
+                        customerPhone = draft.customerPhone,
+                        operations = parsedOperations.map { (op, amount, _) ->
+                            ApprovedVoiceOperation(op.subject, amount, op.type, op.paymentMethod)
+                        },
+                        notes = draft.notes,
+                        rawTranscript = draft.rawTranscript,
+                        timestamp = draft.timestamp,
+                        currencyCode = com.example.data.currencyCodeForSymbol(currency.value),
+                    )
+                    draft.audioTaskId?.let { taskId ->
+                        transcriptionFiles.remove(taskId)?.delete()
+                        _transcriptionTasks.update { tasks -> tasks.filterNot { it.id == taskId } }
+                    }
+                    _activeDraft.value = null
+                    val debitTotal = parsedOperations.filter { it.first.type == TransactionType.DEBIT }.sumOf { it.second }
+                    val creditTotal = parsedOperations.filter { it.first.type == TransactionType.CREDIT }.sumOf { it.second }
+                    _events.tryEmit(UiEvent.ShowMessage(
+                        "تم حفظ ${parsedOperations.size} عملية للعميل «$name». عليه: ${ArabicVoiceParser.formatCleanNumber(debitTotal)}، له: ${ArabicVoiceParser.formatCleanNumber(creditTotal)}، الصافي: ${ArabicVoiceParser.formatCleanNumber(debitTotal - creditTotal)}"
+                    ))
+                } catch (error: Exception) {
+                    _events.tryEmit(UiEvent.ShowMessage("تعذر حفظ العمليات؛ بقي التسجيل للمراجعة. ${error.localizedMessage.orEmpty().take(120)}"))
+                }
+            }
+            return
+        }
+
         val normalizedAmount = ArabicVoiceParser.normalizeDigits(draft.amountText)
             .replace(",", "")
             .replace(" ", "")

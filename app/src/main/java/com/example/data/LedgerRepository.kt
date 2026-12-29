@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +80,14 @@ class PreferencesStore(context: Context) {
     }
 }
 
-class LedgerRepository(private val dao: LedgerDao) {
+data class ApprovedVoiceOperation(
+    val subject: String,
+    val amount: Double,
+    val type: TransactionType,
+    val paymentMethod: PaymentMethod,
+)
+
+class LedgerRepository(private val dao: LedgerDao, private val database: AppDatabase? = null) {
     val allCustomers: Flow<List<CustomerEntity>> = dao.observeAllCustomers()
     val allTransactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
     val exportHistory: Flow<List<ExportHistoryEntity>> = dao.observeExportHistory()
@@ -157,6 +165,54 @@ class LedgerRepository(private val dao: LedgerDao) {
 
     fun observeTransactionsForCustomer(customerId: Long): Flow<List<TransactionEntity>> =
         dao.observeTransactionsForCustomer(customerId)
+
+    suspend fun saveApprovedOperations(
+        customerIdHint: Long?,
+        customerName: String,
+        customerPhone: String,
+        operations: List<ApprovedVoiceOperation>,
+        notes: String,
+        rawTranscript: String,
+        timestamp: Long,
+        currencyCode: String = "YER",
+    ): Long {
+        require(operations.isNotEmpty() && operations.size <= 50)
+        require(operations.all { it.amount > 0.0 && it.amount.isFinite() })
+        val db = database ?: throw IllegalStateException("قاعدة البيانات غير متاحة للحفظ المجمع")
+        return db.withTransaction {
+            val now = System.currentTimeMillis()
+            val name = customerName.trim()
+            val phone = customerPhone.trim()
+            val customerId = if (customerIdHint != null) {
+                val existing = dao.getCustomerById(customerIdHint)
+                if (existing != null) {
+                    if (existing.name != name || (phone.isNotEmpty() && existing.phone != phone))
+                        dao.updateCustomer(existing.copy(name = name, phone = phone.ifEmpty { existing.phone }, updatedAt = now))
+                    else dao.touchCustomer(existing.id, now)
+                    existing.id
+                } else getOrCreateCustomerByName(name, phone, now)
+            } else getOrCreateCustomerByName(name, phone, now)
+            val rows = operations.map { operation ->
+                TransactionEntity(
+                    customerId = customerId,
+                    subject = operation.subject.trim().ifEmpty { if (operation.type == TransactionType.CREDIT) "عملية / له" else "عملية / عليه" },
+                    amount = operation.amount,
+                    type = operation.type.code,
+                    paymentMethod = operation.paymentMethod.code,
+                    notes = notes.trim(),
+                    isVoiceEntry = true,
+                    rawTranscript = rawTranscript.trim(),
+                    currencyCode = currencyCode.uppercase().ifBlank { "YER" },
+                    exchangeRateToBase = 1.0,
+                    amountInBaseCurrency = operation.amount,
+                    timestamp = timestamp,
+                )
+            }
+            dao.insertTransactions(rows)
+            dao.touchCustomer(customerId, now)
+            customerId
+        }
+    }
 
     suspend fun saveApprovedTransaction(
         editingTransactionId: Long?,

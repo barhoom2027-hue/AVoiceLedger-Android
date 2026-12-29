@@ -259,6 +259,63 @@ fun RecordApprovalSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (draft.operations.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val debitTotal = draft.operations.filter { it.type == TransactionType.DEBIT }
+                    .sumOf { it.amountText.replace(",", "").toDoubleOrNull() ?: 0.0 }
+                val creditTotal = draft.operations.filter { it.type == TransactionType.CREDIT }
+                    .sumOf { it.amountText.replace(",", "").toDoubleOrNull() ?: 0.0 }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_operations_review"),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("مراجعة العمليات المستخرجة (${draft.operations.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        Text("عليه: ${"%.2f".format(debitTotal)} $currency | له: ${"%.2f".format(creditTotal)} $currency | الصافي: ${"%.2f".format(debitTotal-creditTotal)} $currency",
+                            style = MaterialTheme.typography.bodySmall)
+                        draft.operations.forEachIndexed { index, operation ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("العملية ${index + 1}", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                OutlinedTextField(
+                                    value = operation.subject,
+                                    onValueChange = { value -> draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(subject = value) }) },
+                                    label = { Text("وصف العملية") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = operation.amountText,
+                                    onValueChange = { value -> draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(amountText = value) }) },
+                                    label = { Text("المبلغ ($currency)") }, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SegmentedChoiceCard("عليه", "مدين", Icons.Rounded.ArrowUpward,
+                                        operation.type == TransactionType.DEBIT, financial.debit, financial.debitBg,
+                                        { draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(type = TransactionType.DEBIT) }) },
+                                        Modifier.weight(1f))
+                                    SegmentedChoiceCard("له", "دائن", Icons.Rounded.ArrowDownward,
+                                        operation.type == TransactionType.CREDIT, financial.credit, financial.creditBg,
+                                        { draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(type = TransactionType.CREDIT) }) },
+                                        Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SegmentedChoiceCard("نقداً", "مدفوع", Icons.Rounded.Payments,
+                                        operation.paymentMethod == PaymentMethod.CASH, financial.goldAccent, financial.goldContainer,
+                                        { draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(paymentMethod = PaymentMethod.CASH) }) },
+                                        Modifier.weight(1f))
+                                    SegmentedChoiceCard("آجل", "مؤجل", Icons.Rounded.Schedule,
+                                        operation.paymentMethod == PaymentMethod.DEFERRED, financial.deferred, financial.deferredBg,
+                                        { draft = draft.copy(operations = draft.operations.toMutableList().also { it[index] = operation.copy(paymentMethod = PaymentMethod.DEFERRED) }) },
+                                        Modifier.weight(1f))
+                                }
+                            }
+                            if (index != draft.operations.lastIndex) androidx.compose.material3.HorizontalDivider()
+                        }
+                    }
+                }
+            }
+
             // Type Selector: عليه vs له
             Text(
                 text = "نوع العملية (له أو عليه)",
