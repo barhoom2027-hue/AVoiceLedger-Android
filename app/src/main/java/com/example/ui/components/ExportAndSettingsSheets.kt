@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.ContactsContract
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.CustomerEntity
 import com.example.data.ExportFormat
@@ -354,6 +356,9 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showAboutDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val appVersion = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "غير متاح" }.getOrDefault("غير متاح") }
     var currency by remember(currentCurrency) { mutableStateOf(currentCurrency) }
     var businessName by remember(currentBusinessName) { mutableStateOf(currentBusinessName) }
     var locale by remember(currentLocale) { mutableStateOf(currentLocale) }
@@ -507,6 +512,53 @@ fun SettingsSheet(
                 ) {
                     Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { showAboutDialog = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) { Text("حول التطبيق والدعم الفني") }
+
+            if (showAboutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAboutDialog = false },
+                    title = { Text("حول VoiceLedger") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("VoiceLedger – دفتر الحسابات الصوتي", fontWeight = FontWeight.Bold)
+                            Text("تطبيق لتسجيل وإدارة حسابات العملاء والديون والمدفوعات صوتياً ويدوياً، مع مراجعة العمليات وتصدير التقارير.")
+                            Text("المطوّر: إبراهيم الصوفي")
+                            Text("الإصدار: $appVersion")
+                            HorizontalDivider()
+                            Text("الدعم الفني", fontWeight = FontWeight.SemiBold)
+                            Text("الهاتف: 774184774")
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:774184774"))) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("الاتصال بالدعم الفني") }
+                            Text("البريد: barhoom2027@gmail.com")
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:barhoom2027@gmail.com?subject=دعم%20VoiceLedger"))) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("إرسال بريد إلكتروني") }
+                            Text(
+                                "للاستفسارات أو الإبلاغ عن مشكلة، استخدم بيانات التواصل أعلاه.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showAboutDialog = false }) { Text("إغلاق") }
+                    },
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
