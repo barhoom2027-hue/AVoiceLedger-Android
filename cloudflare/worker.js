@@ -127,7 +127,7 @@ function normalizeData(raw) {
     operations: Array.isArray(data.operations) ? data.operations.slice(0, 50).map(operation => {
       const row = operation && typeof operation === "object" ? operation : {};
       const rawAmount = row.amount;
-      const amount = rawAmount === null || rawAmount === undefined || rawAmount === "" ? null : Number(String(rawAmount).replace(/[^\\d.-]/g, ""));
+      const amount = rawAmount === null || rawAmount === undefined || rawAmount === "" ? null : Number(String(rawAmount).replace(/[^\d.-]/g, ""));
       const direction = row.direction === "له" || row.direction === "عليه" ? row.direction : null;
       const paymentType = row.paymentType === "نقداً" || row.paymentType === "آجل" ? row.paymentType : null;
       const items = Array.isArray(row.items) ? row.items.slice(0, 100).map(item => {
