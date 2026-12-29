@@ -16,6 +16,7 @@ import com.example.data.DashboardStats
 import com.example.data.ExportFormat
 import com.example.data.ExportHistoryEntity
 import com.example.data.LedgerRepository
+import com.example.data.ApprovedVoiceOperation
 import com.example.data.PaymentMethod
 import com.example.data.PreferencesStore
 import com.example.data.TransactionEntity
