@@ -35,11 +35,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -96,6 +99,7 @@ fun VoiceCaptureSheet(
     var typedTranscript by remember { mutableStateOf("") }
     var permissionDenied by remember { mutableStateOf(false) }
     var playingTaskId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteTaskId by remember { mutableStateOf<String?>(null) }
     val previewPlayer = remember { mutableStateOf<MediaPlayer?>(null) }
 
     DisposableEffect(Unit) {
@@ -468,12 +472,30 @@ fun VoiceCaptureSheet(
                                                 }
                                             }
                                             Text(
-                                                "التسجيل محفوظ ولن يُحذف قبل تأكيد العملية",
+                                                "يمكنك حذف التسجيل غير المرغوب",
                                                 modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = TextAlign.Center,
                                             )
+                                            IconButton(
+                                                onClick = {
+                                                    if (playingTaskId == task.id) {
+                                                        previewPlayer.value?.release()
+                                                        previewPlayer.value = null
+                                                        playingTaskId = null
+                                                    }
+                                                    pendingDeleteTaskId = task.id
+                                                },
+                                                enabled = task.status != AudioTranscriptionStatus.PROCESSING,
+                                                modifier = Modifier.testTag("delete_transcription_${task.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "حذف التسجيل",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
                                         }
                                     }
                                     if (task.status == AudioTranscriptionStatus.PROCESSING) {
@@ -615,5 +637,25 @@ fun VoiceCaptureSheet(
                 Text("تحليل والانتقال للموافقة", style = MaterialTheme.typography.titleMedium)
             }
         }
+    }
+
+    val pendingDeleteTask = transcriptionTasks.firstOrNull { it.id == pendingDeleteTaskId }
+    if (pendingDeleteTask != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTaskId = null },
+            title = { Text("تأكيد حذف التسجيل") },
+            text = { Text("هل تريد حذف هذا التسجيل نهائياً؟ لن يؤثر ذلك على أي عملية حسابية محفوظة.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteTranscription(pendingDeleteTask.id)
+                        pendingDeleteTaskId = null
+                    },
+                ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteTaskId = null }) { Text("إلغاء") }
+            },
+        )
     }
 }
