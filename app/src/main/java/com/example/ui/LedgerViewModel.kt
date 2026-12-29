@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.AppDatabase
 import com.example.data.CustomerEntity
 import com.example.data.CustomerSummary
