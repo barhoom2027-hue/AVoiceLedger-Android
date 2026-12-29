@@ -30,7 +30,16 @@ data class AiLineItem(
     val total: Double?,
 )
 
+data class AiVoiceOperation(
+    val description: String,
+    val amount: Double?,
+    val direction: String?,
+    val paymentType: String?,
+    val items: List<AiLineItem> = emptyList(),
+)
+
 data class AiTransactionResult(
+    val operations: List<AiVoiceOperation>,
     val transcript: String,
     val customerName: String?,
     val amount: Double?,
@@ -136,23 +145,45 @@ object VoiceLedgerAiClient {
             val amount = if (data.isNull("amount")) null else data.optDouble("amount").takeIf { it > 0.0 }
             val confirmations = data.optJSONArray("needsConfirmation") ?: JSONArray()
             val rawItems = data.optJSONArray("items") ?: JSONArray()
-            val items = (0 until rawItems.length()).mapNotNull { index ->
-                val row = rawItems.optJSONObject(index) ?: return@mapNotNull null
-                val name = row.optString("name").trim()
-                if (name.isBlank()) return@mapNotNull null
-                fun optionalNumber(key: String): Double? {
-                    if (row.isNull(key) || !row.has(key)) return null
-                    return row.optDouble(key).takeIf { it.isFinite() && it >= 0.0 }
+            fun parseItems(rows: JSONArray?): List<AiLineItem> {
+                val array = rows ?: JSONArray()
+                return (0 until array.length()).mapNotNull { index ->
+                    val row = array.optJSONObject(index) ?: return@mapNotNull null
+                    val name = row.optString("name").trim()
+                    if (name.isBlank()) return@mapNotNull null
+                    fun number(key: String): Double? = if (!row.has(key) || row.isNull(key)) null
+                        else row.optDouble(key).takeIf { it.isFinite() && it >= 0.0 }
+                    val quantity = number("quantity")?.takeIf { it > 0.0 }
+                    val unitPrice = number("unitPrice")
+                    val total = if (quantity != null && unitPrice != null) quantity * unitPrice else number("total")
+                    AiLineItem(name, quantity, unitPrice, total)
                 }
-                val quantity = optionalNumber("quantity")?.takeIf { it > 0.0 }
-                val unitPrice = optionalNumber("unitPrice")
-                val suppliedTotal = optionalNumber("total")
-                val calculatedTotal = if (quantity != null && unitPrice != null) quantity * unitPrice else null
-                // Prefer arithmetic derived from quantity × unit price; do not trust an inconsistent AI total.
-                val total = calculatedTotal ?: suppliedTotal
-                AiLineItem(name, quantity, unitPrice, total)
             }
+            val rawOperations = data.optJSONArray("operations") ?: JSONArray()
+            val operations = (0 until rawOperations.length()).mapNotNull { index ->
+                val row = rawOperations.optJSONObject(index) ?: return@mapNotNull null
+                val opItems = parseItems(row.optJSONArray("items"))
+                val rawAmount = if (row.isNull("amount")) null else row.optDouble("amount").takeIf { it.isFinite() && it > 0.0 }
+                AiVoiceOperation(
+                    description = row.optString("description").takeUnless { it.isBlank() || it == "null" }.orEmpty(),
+                    amount = if (opItems.isNotEmpty() && opItems.all { it.total != null }) opItems.sumOf { it.total!! } else rawAmount,
+                    direction = row.optString("direction").takeUnless { it.isBlank() || it == "null" },
+                    paymentType = row.optString("paymentType").takeUnless { it.isBlank() || it == "null" },
+                    items = opItems,
+                )
+            }
+            val items = parseItems(rawItems)
+            val compatibleOperations = if (operations.isNotEmpty()) operations else listOf(
+                AiVoiceOperation(
+                    description = data.optString("description").takeUnless { it.isBlank() || it == "null" }.orEmpty(),
+                    amount = if (items.isNotEmpty() && items.all { it.total != null }) items.sumOf { it.total!! } else amount,
+                    direction = data.optString("direction").takeUnless { it.isBlank() || it == "null" },
+                    paymentType = data.optString("paymentType").takeUnless { it.isBlank() || it == "null" },
+                    items = items,
+                )
+            )
             return AiTransactionResult(
+                operations = compatibleOperations,
                 transcript = data.optString("transcript", fallbackTranscript).ifBlank { fallbackTranscript },
                 customerName = data.optString("customerName").takeUnless { it.isBlank() || it == "null" },
                 amount = if (items.isNotEmpty() && items.all { it.total != null }) items.sumOf { it.total!! } else amount,

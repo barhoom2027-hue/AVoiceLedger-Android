@@ -116,6 +116,22 @@ function normalizeData(raw) {
     direction: data.direction === "له" || data.direction === "عليه" ? data.direction : null,
     paymentType: data.paymentType === "نقداً" || data.paymentType === "آجل" ? data.paymentType : null,
     description: data.description ? String(data.description) : null,
+    operations: Array.isArray(data.operations) ? data.operations.slice(0, 50).map(operation => {
+      const row = operation && typeof operation === "object" ? operation : {};
+      const rawAmount = row.amount;
+      const amount = rawAmount === null || rawAmount === undefined || rawAmount === "" ? null : Number(String(rawAmount).replace(/[^\\d.-]/g, ""));
+      const direction = row.direction === "له" || row.direction === "عليه" ? row.direction : null;
+      const paymentType = row.paymentType === "نقداً" || row.paymentType === "آجل" ? row.paymentType : null;
+      const items = Array.isArray(row.items) ? row.items.slice(0, 100).map(item => {
+        const it = item && typeof item === "object" ? item : {};
+        const num = value => value === null || value === undefined || value === "" ? null : Number(value);
+        const q = num(it.quantity), p = num(it.unitPrice), t = num(it.total);
+        return { name: String(it.name || "").trim(), quantity: Number.isFinite(q) && q > 0 ? q : null,
+          unitPrice: Number.isFinite(p) && p >= 0 ? p : null, total: Number.isFinite(t) && t >= 0 ? t : null };
+      }).filter(it => it.name) : [];
+      return { description: String(row.description || "").trim(),
+        amount: Number.isFinite(amount) && amount > 0 ? amount : null, direction, paymentType, items };
+    }) : [],
     needsConfirmation: Array.isArray(data.needsConfirmation) ? data.needsConfirmation : [],
     confidence: ["high", "medium"].includes(data.confidence) ? data.confidence : "low"
   };
