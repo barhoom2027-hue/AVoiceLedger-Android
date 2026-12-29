@@ -580,7 +580,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                             else -> fallback.paymentMethod
                         }
                         VoiceOperationDraft(
-                            subject = operation.description.ifBlank { "عملية صوتية" },
+                            subject = buildString {
+                                append(operation.description.ifBlank { "عملية صوتية" })
+                                if (operation.items.isNotEmpty()) {
+                                    append(" — البنود: ")
+                                    append(operation.items.joinToString("؛ ") { item ->
+                                        val qty = item.quantity?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: "كمية غير محددة"
+                                        val total = item.total?.let { ArabicVoiceParser.formatCleanNumber(it) } ?: "إجمالي غير محدد"
+                                        "${item.name} (كمية $qty، إجمالي $total)"
+                                    })
+                                }
+                            },
                             amountText = operation.amount?.takeIf { it.isFinite() && it > 0.0 }
                                 ?.let { ArabicVoiceParser.formatCleanNumber(it) }.orEmpty(),
                             type = operationType,
@@ -603,7 +613,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         type = type,
                         paymentMethod = payment,
                         rawTranscript = ai.transcript.ifBlank { clean },
-                        showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty(),
+                        showConfidenceHint = ai.confidence != "high" || ai.needsConfirmation.isNotEmpty() ||
+                            ai.operations.any { it.direction == null || it.paymentType == null || it.amount == null },
                         analysisSource = AnalysisSource.GEMINI,
                         aiModel = ai.model,
                         analysisError = null,
