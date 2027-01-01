@@ -139,6 +139,7 @@ sealed interface UiEvent {
     data class TriggerShareFile(val file: File, val format: ExportFormat, val subject: String) : UiEvent
     data class TriggerSaveFile(val file: File, val format: ExportFormat) : UiEvent
     data class TriggerShareText(val text: String, val subject: String) : UiEvent
+    data object OpenSubscription : UiEvent
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -451,6 +452,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                             } catch (error: Exception) {
                                 if (isWeakNetworkFailure(error)) speakWeakNetworkWarning()
                                 val failureMessage = (error.localizedMessage ?: error.javaClass.simpleName).take(180)
+                                if (failureMessage.contains("انتهت الفترة المجانية") ||
+                                    failureMessage.contains("لا يوجد اشتراك نشط") ||
+                                    failureMessage.contains("خدمة الاشتراكات لم تُهيأ بعد")) {
+                                    _events.tryEmit(UiEvent.OpenSubscription)
+                                }
                                 updateTranscriptionTask(task.id) {
                                     it.copy(
                                         status = AudioTranscriptionStatus.FAILED,
