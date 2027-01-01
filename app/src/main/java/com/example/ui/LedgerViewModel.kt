@@ -27,6 +27,7 @@ import com.example.voice.ArabicSpeechController
 import com.example.voice.ArabicVoiceParser
 import com.example.voice.SpeechUiState
 import com.example.voice.VoiceLedgerAiClient
+import com.example.voice.VoiceConversionNotifier
 import com.example.voice.AiLineItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -413,6 +414,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                 updateTranscriptionTask(task.id) {
                                     it.copy(status = AudioTranscriptionStatus.FAILED, error = "ملف التسجيل غير موجود. أعد التسجيل.")
                                 }
+                                VoiceConversionNotifier.showFinished(
+                                    getApplication<Application>(), false,
+                                    "ملف التسجيل غير موجود. أعد التسجيل.",
+                                    task.id,
+                                )
                                 return@withPermit
                             }
                             try {
@@ -422,24 +428,40 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                                     }
                                 }
                                 if (result.transcript.isBlank()) {
+                                    val failureMessage = "لم يتم استخراج نص من التسجيل. أعد المحاولة أو سجّل بوضوح."
                                     updateTranscriptionTask(task.id) {
-                                        it.copy(status = AudioTranscriptionStatus.FAILED, error = "لم يتم استخراج نص من التسجيل. أعد المحاولة أو سجّل بوضوح.")
+                                        it.copy(status = AudioTranscriptionStatus.FAILED, error = failureMessage)
                                     }
+                                    VoiceConversionNotifier.showFinished(
+                                        getApplication<Application>(), false, failureMessage, task.id,
+                                    )
                                 } else {
                                     updateTranscriptionTask(task.id) {
                                         it.copy(status = AudioTranscriptionStatus.COMPLETED, progress = 100, transcript = result.transcript, error = null)
                                     }
+                                    VoiceConversionNotifier.showFinished(
+                                        getApplication<Application>(),
+                                        true,
+                                        "اكتمل تحويل الصوت. راجع النص وأكمل حفظ العملية داخل التطبيق.",
+                                        task.id,
+                                    )
                                     // Keep the original audio available during review. It is deleted only
                                     // after approveAndSaveDraft() successfully saves the transaction.
                                 }
                             } catch (error: Exception) {
                                 if (isWeakNetworkFailure(error)) speakWeakNetworkWarning()
+                                val failureMessage = (error.localizedMessage ?: error.javaClass.simpleName).take(180)
                                 updateTranscriptionTask(task.id) {
                                     it.copy(
                                         status = AudioTranscriptionStatus.FAILED,
-                                        error = (error.localizedMessage ?: error.javaClass.simpleName).take(180),
+                                        error = failureMessage,
                                     )
                                 }
+                                VoiceConversionNotifier.showFinished(
+                                    getApplication<Application>(), false,
+                                    "تعذر تحويل التسجيل: $failureMessage",
+                                    task.id,
+                                )
                             }
                         }
                     }
