@@ -353,6 +353,7 @@ fun SettingsSheet(
     onDarkModeChange: (Boolean) -> Unit = {},
     onSignOut: () -> Unit = {},
     onResetPassword: () -> Unit = {},
+    onOpenSubscription: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -418,6 +419,7 @@ fun SettingsSheet(
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text("الحساب", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onOpenSubscription, modifier = Modifier.fillMaxWidth()) { Text("الاشتراك والتحويل الصوتي") }
             OutlinedButton(onClick = onResetPassword, modifier = Modifier.fillMaxWidth()) { Text("تغيير / استعادة كلمة المرور عبر البريد") }
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
             Spacer(modifier = Modifier.height(12.dp))
