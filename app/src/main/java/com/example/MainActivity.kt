@@ -59,6 +59,7 @@ import com.example.ui.screens.CurrencyManagementScreen
 import com.example.ui.theme.VoiceLedgerTheme
 import com.example.independent.IndependentLedgerScreen
 import com.example.subscription.SubscriptionScreen
+import com.example.subscription.SubscriptionReminderScheduler
 import java.io.File
 import com.google.firebase.auth.FirebaseAuth
 import android.content.Context
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SubscriptionReminderScheduler.schedule(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2041)
         }
