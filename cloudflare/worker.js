@@ -418,6 +418,7 @@ async function subscriptionApi(request, env, url, claims) {
     ).bind(uid, Math.floor(Date.now() / 1000)).run();
     const state = await getSubscription(db, uid);
     if (state.status === "active") throw httpError(409, "لديك اشتراك نشط بالفعل");
+    if (state.status === "trialing") throw httpError(409, "الفترة المجانية ما زالت نشطة؛ يمكنك الاشتراك بعد انتهائها");
     if (state.status === "pending_payment") throw httpError(409, "لديك طلب دفع قيد المراجعة بالفعل");
     const id = crypto.randomUUID();
     const now = Math.floor(Date.now() / 1000);
