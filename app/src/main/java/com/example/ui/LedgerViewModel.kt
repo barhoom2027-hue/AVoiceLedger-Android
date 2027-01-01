@@ -650,9 +650,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             } catch (error: Exception) {
+                val errorText = error.localizedMessage ?: error.javaClass.simpleName
+                val subscriptionRequired = errorText.contains("انتهت الفترة المجانية") ||
+                    errorText.contains("لا يوجد اشتراك نشط") ||
+                    errorText.contains("خدمة الاشتراكات لم تُهيأ بعد")
+                if (subscriptionRequired) {
+                    if (_activeDraft.value == initialDraft) _activeDraft.value = null
+                    _events.tryEmit(UiEvent.OpenSubscription)
+                    return@launch
+                }
                 if (_activeDraft.value == initialDraft) {
                     _activeDraft.value = initialDraft.copy(
-                        analysisError = (error.localizedMessage ?: error.javaClass.simpleName).take(240),
+                        analysisError = errorText.take(240),
                     )
                 }
                 _events.tryEmit(UiEvent.ShowMessage("تم عرض النص بالتحليل المحلي؛ تعذر إكمال تحليل الذكاء الاصطناعي. يمكنك مراجعة البيانات وتعديلها."))
