@@ -413,6 +413,9 @@ async function subscriptionApi(request, env, url, claims) {
       throw httpError(400, "أدخل مبلغاً وعملة صحيحين");
     }
     if (transactionRef.length < 4) throw httpError(400, "أدخل رقم أو مرجع عملية الدفع");
+    await db.prepare(
+      "INSERT OR IGNORE INTO subscription_users (uid, created_at) VALUES (?, ?)"
+    ).bind(uid, Math.floor(Date.now() / 1000)).run();
     const state = await getSubscription(db, uid);
     if (state.status === "active") throw httpError(409, "لديك اشتراك نشط بالفعل");
     if (state.status === "pending_payment") throw httpError(409, "لديك طلب دفع قيد المراجعة بالفعل");
