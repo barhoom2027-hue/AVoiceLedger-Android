@@ -22,6 +22,8 @@ import okio.BufferedSink
 import okio.ForwardingSink
 import okio.buffer
 import okhttp3.RequestBody
+import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.tasks.Tasks
 
 data class AiLineItem(
     val name: String,
@@ -131,7 +133,14 @@ object VoiceLedgerAiClient {
     }
 
     private fun execute(request: Request, fallbackTranscript: String): AiTransactionResult {
-        httpClient.newCall(request).execute().use { response ->
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw IllegalStateException("يلزم تسجيل الدخول لاستخدام التحويل الصوتي")
+        val idToken = Tasks.await(user.getIdToken(false)).token
+            ?: throw IllegalStateException("تعذر التحقق من جلسة الحساب. أعد تسجيل الدخول.")
+        val authenticatedRequest = request.newBuilder()
+            .header("Authorization", "Bearer " + idToken)
+            .build()
+        httpClient.newCall(authenticatedRequest).execute().use { response ->
             val responseText = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching {
