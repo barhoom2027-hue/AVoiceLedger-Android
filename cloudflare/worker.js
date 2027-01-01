@@ -346,15 +346,15 @@ async function getSubscription(db, uid) {
     return { status: "active", trialStartedAt: user?.trial_started_at || null,
       trialEndsAt: user?.trial_ends_at || null, expiresAt: Number(paid.expires_at) };
   }
+  if (user?.trial_started_at && Number(user.trial_ends_at) > now) {
+    return { status: "trialing", trialStartedAt: Number(user.trial_started_at),
+      trialEndsAt: Number(user.trial_ends_at) };
+  }
   const pending = await db.prepare(
     "SELECT id, method, amount, currency, transaction_ref, created_at FROM payment_requests WHERE uid = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1"
   ).bind(uid).first();
   if (pending) return { status: "pending_payment", trialStartedAt: user?.trial_started_at || null,
     trialEndsAt: user?.trial_ends_at || null, pendingPayment: pending };
-  if (user?.trial_started_at && Number(user.trial_ends_at) > now) {
-    return { status: "trialing", trialStartedAt: Number(user.trial_started_at),
-      trialEndsAt: Number(user.trial_ends_at) };
-  }
   return { status: user?.trial_started_at ? "expired" : "trial_available",
     trialStartedAt: user?.trial_started_at ? Number(user.trial_started_at) : null,
     trialEndsAt: user?.trial_ends_at ? Number(user.trial_ends_at) : null };
