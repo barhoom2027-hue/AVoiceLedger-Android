@@ -142,7 +142,7 @@ fun SubscriptionScreen(onClose: () -> Unit) {
             }
         }
 
-        if (snapshot?.status != "active" && snapshot?.status != "pending_payment") {
+        if (snapshot?.status == "expired" || snapshot?.status == "trial_available") {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("إرسال طلب اشتراك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
