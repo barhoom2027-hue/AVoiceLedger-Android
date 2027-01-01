@@ -104,6 +104,9 @@ fun EmailAuthGate(content: @Composable () -> Unit) {
                     }
                     task.addOnCompleteListener { result ->
                         busy = false
+                        if (result.isSuccessful && createAccount) {
+                            result.result?.user?.sendEmailVerification()
+                        }
                         if (!result.isSuccessful) {
                             message = when (result.exception) {
                                 is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "هذا البريد مسجل مسبقاً. اختر تسجيل الدخول."
