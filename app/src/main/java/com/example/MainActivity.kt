@@ -58,6 +58,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.CurrencyManagementScreen
 import com.example.ui.theme.VoiceLedgerTheme
 import com.example.independent.IndependentLedgerScreen
+import com.example.subscription.SubscriptionScreen
 import java.io.File
 import com.google.firebase.auth.FirebaseAuth
 import android.content.Context
@@ -89,6 +90,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     var showExitDialog by remember { mutableStateOf(false) }
     var showCurrencyScreen by remember { mutableStateOf(false) }
     var showIndependentLedger by remember { mutableStateOf(false) }
+    var showSubscriptionScreen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val businessName by viewModel.businessName.collectAsStateWithLifecycle()
@@ -154,6 +156,9 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                 is UiEvent.ShowMessage -> {
                     snackbarHostState.showSnackbar(event.text, duration = SnackbarDuration.Short)
                 }
+                UiEvent.OpenSubscription -> {
+                    showSubscriptionScreen = true
+                }
                 is UiEvent.ShowUndoDelete -> {
                     val result = snackbarHostState.showSnackbar(
                         message = "تم حذف «${event.transaction.subject}»",
@@ -184,6 +189,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
 
     BackHandler(enabled = true) {
         when {
+            showSubscriptionScreen -> showSubscriptionScreen = false
             showIndependentLedger -> showIndependentLedger = false
             showCurrencyScreen -> showCurrencyScreen = false
             showVoiceSheet -> viewModel.dismissVoiceCapture()
@@ -196,6 +202,11 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
             else -> showExitDialog = true
         }
     }
+    if (showSubscriptionScreen) {
+        SubscriptionScreen(onClose = { showSubscriptionScreen = false })
+        return
+    }
+
     if (showIndependentLedger) {
         IndependentLedgerScreen(onClose = { showIndependentLedger = false })
         return
@@ -388,6 +399,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
             onDarkModeChange = onDarkModeChange,
             onSignOut = { FirebaseAuth.getInstance().signOut() },
             onResetPassword = { FirebaseAuth.getInstance().currentUser?.email?.let { FirebaseAuth.getInstance().sendPasswordResetEmail(it) } },
+            onOpenSubscription = { showSubscriptionScreen = true; viewModel.dismissSettings() },
             onDismiss = viewModel::dismissSettings,
         )
     }
