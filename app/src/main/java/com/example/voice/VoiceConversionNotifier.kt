@@ -11,6 +11,10 @@ object VoiceConversionNotifier {
     private const val CHANNEL_ID = "voice_conversion"
     private const val NOTIFICATION_ID = 8701
 
+    private fun notificationId(taskId: String?): Int =
+        if (taskId.isNullOrBlank()) NOTIFICATION_ID
+        else NOTIFICATION_ID + 1 + (taskId.hashCode() and 0x0000FFFF)
+
     private fun manager(context: Context): NotificationManager {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -23,8 +27,8 @@ object VoiceConversionNotifier {
         return manager
     }
 
-    private fun notify(context: Context, notification: Notification) {
-        try { manager(context).notify(NOTIFICATION_ID, notification) } catch (_: SecurityException) { }
+    private fun notify(context: Context, notification: Notification, taskId: String? = null) {
+        try { manager(context).notify(notificationId(taskId), notification) } catch (_: SecurityException) { }
     }
 
     fun showProgress(context: Context, percent: Int, status: String) {
@@ -53,7 +57,7 @@ object VoiceConversionNotifier {
         notify(context, notification)
     }
 
-    fun showFinished(context: Context, success: Boolean, message: String) {
+    fun showFinished(context: Context, success: Boolean, message: String, taskId: String? = null) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(if (success) android.R.drawable.stat_sys_upload_done else android.R.drawable.stat_notify_error)
             .setContentTitle(if (success) "اكتمل تحويل الصوت" else "تعذر تحويل الصوت")
@@ -63,6 +67,6 @@ object VoiceConversionNotifier {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        notify(context, notification)
+        notify(context, notification, taskId)
     }
 }
