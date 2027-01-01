@@ -7,6 +7,7 @@ import java.net.InetAddress
 import java.net.UnknownHostException
 import okhttp3.Dns
 import okhttp3.Dispatcher
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,7 +21,6 @@ import okio.Buffer
 import okio.buffer
 import okio.BufferedSink
 import okio.ForwardingSink
-import okio.buffer
 import okhttp3.RequestBody
 import com.google.firebase.auth.FirebaseAuth
 import com.google.android.gms.tasks.Tasks
@@ -83,6 +83,8 @@ object VoiceLedgerAiClient {
             maxRequestsPerHost = 10
         }
         OkHttpClient.Builder().dns(secureDns).dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+            .retryOnConnectionFailure(true)
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS).build()
