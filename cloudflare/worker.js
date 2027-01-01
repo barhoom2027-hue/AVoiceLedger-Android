@@ -264,42 +264,251 @@ async function callGemini(env, model, parts) {
   };
 }
 
+
+const FIREBASE_PROJECT_ID = "voiceledger-3330f";
+let firebaseKeysCache = null;
+let firebaseKeysExpiry = 0;
+
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function firebasePublicKeys() {
+  if (firebaseKeysCache && Date.now() < firebaseKeysExpiry) return firebaseKeysCache;
+  const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  if (!response.ok) throw httpError(503, "تعذر التحقق من جلسة Firebase حالياً");
+  const data = await response.json();
+  firebaseKeysCache = data.keys || [];
+  const maxAge = Number((response.headers.get("cache-control") || "").match(/max-age=(\d+)/)?.[1] || 300);
+  firebaseKeysExpiry = Date.now() + Math.max(60, maxAge) * 1000;
+  return firebaseKeysCache;
+}
+
+async function verifyFirebaseToken(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer (.+)$/i);
+  if (!match) throw httpError(401, "يلزم تسجيل الدخول إلى الحساب");
+  const token = match[1].trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) throw httpError(401, "رمز تسجيل الدخول غير صالح");
+  let header, claims;
+  try {
+    header = decodeJwtPart(parts[0]);
+    claims = decodeJwtPart(parts[1]);
+  } catch {
+    throw httpError(401, "رمز تسجيل الدخول غير صالح");
+  }
+  if (header.alg !== "RS256" || !header.kid) throw httpError(401, "خوارزمية رمز الدخول غير مقبولة");
+  const keys = await firebasePublicKeys();
+  const jwk = keys.find(key => key.kid === header.kid);
+  if (!jwk) throw httpError(401, "انتهت صلاحية مفتاح الجلسة؛ أعد تسجيل الدخول");
+  const key = await crypto.subtle.importKey("jwk", jwk, {
+    name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"
+  }, false, ["verify"]);
+  const valid = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5", key, decodeBase64Url(parts[2]),
+    new TextEncoder().encode(parts[0] + "." + parts[1])
+  );
+  const now = Math.floor(Date.now() / 1000);
+  if (!valid || claims.aud !== FIREBASE_PROJECT_ID ||
+      claims.iss !== "https://securetoken.google.com/" + FIREBASE_PROJECT_ID ||
+      !claims.sub || claims.sub.length > 128 ||
+      !Number.isFinite(claims.exp) || claims.exp <= now ||
+      !Number.isFinite(claims.iat) || claims.iat > now + 300) {
+    throw httpError(401, "جلسة الدخول غير صالحة أو منتهية؛ أعد تسجيل الدخول");
+  }
+  return claims;
+}
+
+function requireDatabase(env) {
+  if (!env.SUBSCRIPTIONS_DB) throw httpError(503, "خدمة الاشتراكات لم تُهيأ بعد");
+  return env.SUBSCRIPTIONS_DB;
+}
+
+async function getSubscription(db, uid) {
+  const user = await db.prepare(
+    "SELECT trial_started_at, trial_ends_at FROM subscription_users WHERE uid = ?"
+  ).bind(uid).first();
+  const paid = await db.prepare(
+    "SELECT status, started_at, expires_at FROM subscriptions WHERE uid = ?"
+  ).bind(uid).first();
+  const now = Math.floor(Date.now() / 1000);
+  if (paid && paid.status === "active" && Number(paid.expires_at) > now) {
+    return { status: "active", trialStartedAt: user?.trial_started_at || null,
+      trialEndsAt: user?.trial_ends_at || null, expiresAt: Number(paid.expires_at) };
+  }
+  const pending = await db.prepare(
+    "SELECT id, method, amount, currency, transaction_ref, created_at FROM payment_requests WHERE uid = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1"
+  ).bind(uid).first();
+  if (pending) return { status: "pending_payment", trialStartedAt: user?.trial_started_at || null,
+    trialEndsAt: user?.trial_ends_at || null, pendingPayment: pending };
+  if (user?.trial_started_at && Number(user.trial_ends_at) > now) {
+    return { status: "trialing", trialStartedAt: Number(user.trial_started_at),
+      trialEndsAt: Number(user.trial_ends_at) };
+  }
+  return { status: user?.trial_started_at ? "expired" : "trial_available",
+    trialStartedAt: user?.trial_started_at ? Number(user.trial_started_at) : null,
+    trialEndsAt: user?.trial_ends_at ? Number(user.trial_ends_at) : null };
+}
+
+async function subscriptionStatus(db, uid) {
+  await db.prepare(
+    "INSERT OR IGNORE INTO subscription_users (uid, created_at) VALUES (?, ?)"
+  ).bind(uid, Math.floor(Date.now() / 1000)).run();
+  return getSubscription(db, uid);
+}
+
+async function startTrialIfNeeded(db, uid) {
+  const now = Math.floor(Date.now() / 1000);
+  await db.prepare(
+    "INSERT OR IGNORE INTO subscription_users (uid, created_at, trial_started_at, trial_ends_at) VALUES (?, ?, ?, ?)"
+  ).bind(uid, now, now, now + 30 * 24 * 60 * 60).run();
+  const state = await getSubscription(db, uid);
+  if (state.status === "trial_available") {
+    await db.prepare(
+      "UPDATE subscription_users SET trial_started_at = ?, trial_ends_at = ? WHERE uid = ? AND trial_started_at IS NULL"
+    ).bind(now, now + 30 * 24 * 60 * 60, uid).run();
+  }
+  return getSubscription(db, uid);
+}
+
+async function requireVoiceEntitlement(db, uid) {
+  const state = await startTrialIfNeeded(db, uid);
+  if (state.status !== "trialing" && state.status !== "active") {
+    throw httpError(402, "انتهت الفترة المجانية أو لا يوجد اشتراك نشط. افتح صفحة الاشتراك لإرسال طلب الدفع.");
+  }
+  return state;
+}
+
+function isAdmin(claims, env) {
+  const expected = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
+  return Boolean(expected && claims.email_verified === true &&
+    String(claims.email || "").trim().toLowerCase() === expected);
+}
+
+async function subscriptionApi(request, env, url, claims) {
+  const db = requireDatabase(env);
+  const uid = claims.sub;
+  if (request.method === "GET" && url.pathname === "/subscription/status") {
+    return reply({ success: true, subscription: await subscriptionStatus(db, uid) });
+  }
+  if (request.method === "POST" && url.pathname === "/subscription/request") {
+    const body = await request.json().catch(() => ({}));
+    const method = String(body.method || "");
+    const currency = String(body.currency || "").toUpperCase();
+    const amount = Number(body.amount);
+    const transactionRef = String(body.transactionRef || "").trim().slice(0, 120);
+    const note = String(body.note || "").trim().slice(0, 500);
+    if (!["الكريمي", "كاش", "ون كاش"].includes(method)) throw httpError(400, "اختر وسيلة دفع صحيحة");
+    if (!["YER", "USD", "SAR"].includes(currency) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
+      throw httpError(400, "أدخل مبلغاً وعملة صحيحين");
+    }
+    if (transactionRef.length < 4) throw httpError(400, "أدخل رقم أو مرجع عملية الدفع");
+    const state = await getSubscription(db, uid);
+    if (state.status === "active") throw httpError(409, "لديك اشتراك نشط بالفعل");
+    if (state.status === "pending_payment") throw httpError(409, "لديك طلب دفع قيد المراجعة بالفعل");
+    const id = crypto.randomUUID();
+    const now = Math.floor(Date.now() / 1000);
+    await db.prepare(
+      "INSERT INTO payment_requests (id, uid, method, amount, currency, transaction_ref, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+    ).bind(id, uid, method, amount, currency, transactionRef, note, now).run();
+    return reply({ success: true, id, status: "pending_payment", message: "تم إرسال طلب الدفع للمراجعة. لن يتفعل الاشتراك قبل موافقة الإدارة." }, 201);
+  }
+  if (url.pathname.startsWith("/admin/")) {
+    if (!isAdmin(claims, env)) throw httpError(403, "ليس لديك صلاحية إدارة الاشتراكات");
+    if (request.method === "GET" && url.pathname === "/admin/payments") {
+      const rows = await db.prepare(
+        "SELECT id, uid, method, amount, currency, transaction_ref, note, created_at FROM payment_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 200"
+      ).all();
+      return reply({ success: true, requests: rows.results || [] });
+    }
+    if (request.method === "POST" && url.pathname === "/admin/approve") {
+      const body = await request.json().catch(() => ({}));
+      const id = String(body.id || "");
+      if (!id) throw httpError(400, "معرف طلب الدفع مطلوب");
+      const payment = await db.prepare(
+        "SELECT id, uid, status FROM payment_requests WHERE id = ?"
+      ).bind(id).first();
+      if (!payment || payment.status !== "pending") throw httpError(404, "طلب الدفع غير موجود أو تمت مراجعته");
+      const now = Math.floor(Date.now() / 1000);
+      await db.batch([
+        db.prepare("UPDATE payment_requests SET status = 'approved', reviewed_at = ?, reviewed_by = ? WHERE id = ? AND status = 'pending'")
+          .bind(now, claims.sub, id),
+        db.prepare("INSERT INTO subscriptions (uid, status, started_at, expires_at, updated_at) VALUES (?, 'active', ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET status = 'active', started_at = excluded.started_at, expires_at = excluded.expires_at, updated_at = excluded.updated_at")
+          .bind(payment.uid, now, now + 30 * 24 * 60 * 60, now)
+      ]);
+      return reply({ success: true, status: "active", expiresAt: now + 30 * 24 * 60 * 60 });
+    }
+    if (request.method === "POST" && url.pathname === "/admin/reject") {
+      const body = await request.json().catch(() => ({}));
+      const id = String(body.id || "");
+      const reason = String(body.reason || "").trim().slice(0, 300);
+      if (!id) throw httpError(400, "معرف طلب الدفع مطلوب");
+      const result = await db.prepare(
+        "UPDATE payment_requests SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, note = CASE WHEN ? = '' THEN note ELSE ? END WHERE id = ? AND status = 'pending'"
+      ).bind(Math.floor(Date.now() / 1000), claims.sub, reason, reason, id).run();
+      if (!result.meta?.changes) throw httpError(404, "طلب الدفع غير موجود أو تمت مراجعته");
+      return reply({ success: true, status: "rejected" });
+    }
+  }
+  throw httpError(404, "المسار غير موجود");
+}
+
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
-    if (request.method === "GET") {
-      return reply({ status: "ready", service: "VoiceLedger AI", model: DEFAULT_MODEL });
-    }
-    if (request.method !== "POST") return fail(405, "Method not allowed");
-    if (!env.GEMINI_API_KEY) return fail(500, "GEMINI_API_KEY is missing");
-
-    let input;
     try {
-      input = await readInput(request);
-    } catch (error) {
-      return fail(error.status || 400, error.message || "Invalid request body");
-    }
-
-    if (!input.transcript && !input.audio) return fail(400, "transcript or audio is required");
-    if (input.transcript.length > MAX_TRANSCRIPT_CHARS) return fail(413, "Transcript too long");
-
-    const parts = [{ text: buildPrompt(input.transcript, input.customers) }];
-    if (input.audio) parts.push({ inlineData: { mimeType: input.audio.mimeType, data: input.audio.data } });
-
-    const models = [...new Set([input.model, env.GEMINI_MODEL, DEFAULT_MODEL, ...FALLBACK_MODELS].filter(Boolean))];
-    const attempted = [];
-
-    for (const model of models) {
-      const result = await callGemini(env, model, parts);
-      if (result.ok) {
-        const parsed = parseModelOutput(result.json);
-        if (!parsed.ok) return fail(502, "Invalid JSON from AI", parsed.raw);
-        return reply({ success: true, model, data: parsed.data });
+      if (url.pathname.startsWith("/subscription/") || url.pathname.startsWith("/admin/")) {
+        const claims = await verifyFirebaseToken(request);
+        return await subscriptionApi(request, env, url, claims);
       }
-      attempted.push(model + ": " + result.message);
-      if (!result.retryable) break;
-    }
+      if (request.method === "GET" && url.pathname === "/") {
+        return reply({ status: "ready", service: "VoiceLedger AI", model: DEFAULT_MODEL });
+      }
+      if (request.method !== "POST" || (url.pathname !== "/" && url.pathname !== "/analyze")) {
+        return fail(404, "المسار غير موجود");
+      }
+      if (!env.GEMINI_API_KEY) return fail(500, "GEMINI_API_KEY is missing");
+      const claims = await verifyFirebaseToken(request);
+      const db = requireDatabase(env);
+      await requireVoiceEntitlement(db, claims.sub);
 
-    return fail(502, "Gemini request failed", attempted.join(" | "));
+      let input;
+      try {
+        input = await readInput(request);
+      } catch (error) {
+        return fail(error.status || 400, error.message || "Invalid request body");
+      }
+      if (!input.transcript && !input.audio) return fail(400, "transcript or audio is required");
+      if (input.transcript.length > MAX_TRANSCRIPT_CHARS) return fail(413, "Transcript too long");
+
+      const parts = [{ text: buildPrompt(input.transcript, input.customers) }];
+      if (input.audio) parts.push({ inlineData: { mimeType: input.audio.mimeType, data: input.audio.data } });
+      const models = [...new Set([input.model, env.GEMINI_MODEL, DEFAULT_MODEL, ...FALLBACK_MODELS].filter(Boolean))];
+      const attempted = [];
+      for (const model of models) {
+        const result = await callGemini(env, model, parts);
+        if (result.ok) {
+          const parsed = parseModelOutput(result.json);
+          if (!parsed.ok) return fail(502, "Invalid JSON from AI");
+          return reply({ success: true, model, data: parsed.data });
+        }
+        attempted.push(model + ": " + result.message);
+        if (!result.retryable) break;
+      }
+      return fail(502, "Gemini request failed", attempted.join(" | "));
+    } catch (error) {
+      return fail(error.status || 500, error.message || "Internal server error");
+    }
   }
 };
