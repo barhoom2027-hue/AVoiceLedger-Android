@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS subscription_users (
   uid TEXT PRIMARY KEY NOT NULL,
   created_at INTEGER NOT NULL,
