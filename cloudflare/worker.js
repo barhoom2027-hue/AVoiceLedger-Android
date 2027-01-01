@@ -355,9 +355,10 @@ async function getSubscription(db, uid) {
   ).bind(uid).first();
   if (pending) return { status: "pending_payment", trialStartedAt: user?.trial_started_at || null,
     trialEndsAt: user?.trial_ends_at || null, pendingPayment: pending };
-  return { status: user?.trial_started_at ? "expired" : "trial_available",
+  return { status: (user?.trial_started_at || paid) ? "expired" : "trial_available",
     trialStartedAt: user?.trial_started_at ? Number(user.trial_started_at) : null,
-    trialEndsAt: user?.trial_ends_at ? Number(user.trial_ends_at) : null };
+    trialEndsAt: user?.trial_ends_at ? Number(user.trial_ends_at) : null,
+    expiresAt: paid?.expires_at ? Number(paid.expires_at) : null };
 }
 
 async function subscriptionStatus(db, uid) {
