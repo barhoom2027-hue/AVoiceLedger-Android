@@ -220,7 +220,7 @@ fun SubscriptionScreen(onClose: () -> Unit) {
         }
 
         if (adminCandidate) {
-            Divider()
+            HorizontalDivider()
             OutlinedButton(
                 onClick = {
                     showAdmin = !showAdmin
