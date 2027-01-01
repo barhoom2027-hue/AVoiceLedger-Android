@@ -206,13 +206,6 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            androidx.compose.material3.ExtendedFloatingActionButton(
-                onClick = { showIndependentLedger = true },
-                text = { Text("الدفتر المستقل") },
-                icon = { Text("＋") },
-            )
-        },
     ) { _ ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpanded = maxWidth >= 840.dp
@@ -236,6 +229,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
                         onOpenCurrency = { showCurrencyScreen = true },
+                        onOpenIndependentLedger = { showIndependentLedger = true },
                         modifier = Modifier
                             .weight(0.45f)
                             .fillMaxHeight(),
@@ -317,6 +311,7 @@ private fun VoiceLedgerApp(viewModel: LedgerViewModel, darkMode: Boolean, onDark
                         onOpenExportAll = { viewModel.openExportSheet(null) },
                         onOpenSettings = viewModel::openSettings,
                         onOpenCurrency = { showCurrencyScreen = true },
+                        onOpenIndependentLedger = { showIndependentLedger = true },
                     )
                 }
             }

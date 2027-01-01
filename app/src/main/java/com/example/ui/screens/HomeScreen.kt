@@ -90,6 +90,7 @@ fun HomeScreen(
     onOpenExportAll: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCurrency: () -> Unit = {},
+    onOpenIndependentLedger: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -137,6 +138,14 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onOpenIndependentLedger,
+                            modifier = Modifier.testTag("independent_ledger_button"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Text("الدفتر المستقل")
                         }
                     }
 
