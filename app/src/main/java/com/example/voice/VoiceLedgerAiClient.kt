@@ -55,7 +55,7 @@ data class AiTransactionResult(
 )
 
 object VoiceLedgerAiClient {
-    private const val ENDPOINT = "https://voiceledger-ai.barhoom-voiceledger.workers.dev/"
+    private const val ENDPOINT = "https://voiceledger-ai.barhoom-vledger-2027.workers.dev/"
 
     private val secureDns: Dns by lazy {
         val bootstrap = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
